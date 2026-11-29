@@ -429,7 +429,7 @@ describe("Custom values", () => {
       expect(
         await screen.findByRole("heading", { name: "Özel değerler", level: 1 }),
       ).toBeInTheDocument();
-      expect(screen.getByText("Rotaya bağlı")).toBeInTheDocument();
+      expect(await screen.findByText("Rotaya bağlı")).toBeInTheDocument();
     });
 
     it.each(["light", "dark"])("uses design tokens in %s mode", async (theme) => {

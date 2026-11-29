@@ -62,9 +62,9 @@ export function InvoiceRowNotes({ row }: { row: InvoiceAuditRow }) {
   }
 
   /*
-   * The Trip is a Combination the Excel does not mark as one: its €50 Backload
-   * was not added. Said on this line only — never for the opposite case, where
-   * the Excel's Combination is handled as it always was.
+   * The Trip is a Combination the Excel does not mark as one: Trano's prices
+   * are shown beside the Excel's and none of them is written. Said on this line
+   * only — never for the opposite case, handled as it always was.
    */
   if ((row.marks ?? []).includes("COMBINATION_ONLY_IN_TRANO")) {
     notes.push(

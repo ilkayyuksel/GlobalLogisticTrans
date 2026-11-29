@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 
 import {
   DifferenceKind,
+  InvoiceLineMark,
   InvoicePricingStatus,
   type CellWrite,
   type InvoiceRowPricing,
@@ -61,6 +62,12 @@ const WRITABLE_STATUSES: readonly InvoicePricingStatus[] = [
 const VISIBLE_CHANGES: readonly DifferenceKind[] = [DifferenceKind.RAISE, DifferenceKind.REMOVE];
 
 export function isWritable(outcome: InvoiceRowPricing): boolean {
+  // Never an amount on a Combination the Excel does not mark, whatever was
+  // planned (owner, November 2026): the last guard before a cell is touched.
+  if (outcome.marks?.includes(InvoiceLineMark.COMBINATION_ONLY_IN_TRANO) ?? false) {
+    return false;
+  }
+
   return (
     WRITABLE_STATUSES.includes(outcome.status) ||
     // Only an EK that cannot be placed leaves writes on such a line: the

@@ -544,8 +544,8 @@ describe("Excel factuurcontrole", () => {
     });
 
     /*
-     * 14. A Trip that is a Combination the Excel does not mark: its €50 was not
-     * added, and the line says so in the owner's exact words. Only that line.
+     * 14. A Trip that is a Combination the Excel does not mark: nothing of it is
+     * written, and the line says so in the owner's exact words. Only that line.
      */
     it("warns on the line of a Combination the Excel does not mark, and nowhere else", async () => {
       requestMock.mockResolvedValue(
@@ -560,10 +560,10 @@ describe("Excel factuurcontrole", () => {
 
       await check();
 
-      expect(within(rowFor("DUBANR2718284")).getByText("WEL COMBI, MAAR PRIJS NIET AANGEPAST")).toBeInTheDocument();
-      expect(screen.getAllByText("WEL COMBI, MAAR PRIJS NIET AANGEPAST")).toHaveLength(1);
-      expect(within(rowFor("ANRDUB2810002")).queryByText("WEL COMBI, MAAR PRIJS NIET AANGEPAST")).not.toBeInTheDocument();
-      expect(within(rowFor("ANRDUB2810003")).queryByText("WEL COMBI, MAAR PRIJS NIET AANGEPAST")).not.toBeInTheDocument();
+      expect(within(rowFor("DUBANR2718284")).getByText("COMBI IN TRANO, MAAR NIET IN EUCON")).toBeInTheDocument();
+      expect(screen.getAllByText("COMBI IN TRANO, MAAR NIET IN EUCON")).toHaveLength(1);
+      expect(within(rowFor("ANRDUB2810002")).queryByText("COMBI IN TRANO, MAAR NIET IN EUCON")).not.toBeInTheDocument();
+      expect(within(rowFor("ANRDUB2810003")).queryByText("COMBI IN TRANO, MAAR NIET IN EUCON")).not.toBeInTheDocument();
     });
 
     it("lists a transport it did not add, with the rows that block it", async () => {
@@ -889,6 +889,40 @@ describe("Excel factuurcontrole", () => {
         });
 
         expect(cellsOf(table, "Tarief")).toEqual(["—", "—", "geen leesbaar bedrag"]);
+      });
+
+      /*
+       * A Combination in Trano the Excel does not mark (owner, November 2026):
+       * Trano's figure for every component is shown, and nothing is written.
+       */
+      it("shows Trano's seven prices beside the Excel's for a Combination only in Trano, none written", async () => {
+        const table = await show({
+          pricingStatus: "INVOICE_HIGHER",
+          marks: ["COMBINATION_ONLY_IN_TRANO"],
+          comparisons: [
+            comparison("Tarief", "NOT_APPLIED", "190.00", "200.00"),
+            comparison("Fuel", "NOT_APPLIED", "28.50", "30.00"),
+            comparison("Backload", "NOT_APPLIED", "0.00", "50.00", null, true),
+            comparison("Tol", "NOT_APPLIED", "10.00", "12.50"),
+            comparison("Tunnel", "UNCHANGED", "8.00", "8.00"),
+            comparison("Others", "INVOICE_HIGHER", "30.00", "25.00"),
+            comparison("EK", "NOT_APPLIED", "35.00", "40.00"),
+          ],
+        });
+
+        expect(
+          ["Tarief", "Fuel", "Backload", "Tol", "Tunnel", "Others", "EK"].map((component) => cellsOf(table, component)),
+        ).toEqual([
+          ["€190.00", "€200.00", "niet toegepast"],
+          ["€28.50", "€30.00", "niet toegepast"],
+          ["€0.00(leeg)", "€50.00", "niet toegepast"],
+          ["€10.00", "€12.50", "niet toegepast"],
+          ["€8.00", "€8.00", "geen wijziging"],
+          ["€30.00", "€25.00", "niet verlaagd"],
+          ["€35.00", "€40.00", "niet toegepast"],
+        ]);
+        expect(within(table).queryByText(/^wordt/)).not.toBeInTheDocument();
+        expect(within(rowFor("DUBANR2718284")).getByText("COMBI IN TRANO, MAAR NIET IN EUCON")).toBeInTheDocument();
       });
 
       it("proposes no Trano price for a price that cannot be relied on", async () => {

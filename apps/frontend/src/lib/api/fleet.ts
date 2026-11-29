@@ -1,4 +1,5 @@
 import { request } from "./client";
+import { listAllCustomProperties } from "./custom-properties";
 import type {
   CustomProperty,
   Driver,
@@ -88,12 +89,7 @@ export async function listTripCustomProperties(
 export async function listAssignableCustomProperties(
   signal?: AbortSignal,
 ): Promise<CustomProperty[]> {
-  const response = await request<Paginated<CustomProperty>>(
-    "/api/v1/custom-properties",
-    { query: { isActive: true, pageSize: PICKER_PAGE_SIZE }, signal },
-  );
-
-  return response.items;
+  return listAllCustomProperties({ isActive: true }, signal);
 }
 
 /**

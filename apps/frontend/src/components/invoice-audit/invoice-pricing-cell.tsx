@@ -139,6 +139,13 @@ function Difference({ difference }: { difference: InvoicePricingDifference }) {
           {t("invoiceAudit.pricing.notLowered")}
         </span>
       );
+    case "NOT_APPLIED":
+      return (
+        <span className="text-warning">
+          {label} {toMoney(difference.invoiceValue)} · {toMoney(difference.expectedValue)} ·{" "}
+          {t("invoiceAudit.pricing.notApplied")}
+        </span>
+      );
     case "KEEP_AMOUNT":
       return (
         <span className="text-secondary">

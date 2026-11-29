@@ -36,7 +36,7 @@ import { useDebounced } from "@/hooks/use-debounced";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
 import { useUrlState } from "@/hooks/use-url-state";
 import { userFacingMessage } from "@/lib/api/client";
-import { listCustomProperties } from "@/lib/api/custom-properties";
+import { listAllCustomProperties } from "@/lib/api/custom-properties";
 import { listActiveVehicles } from "@/lib/api/fleet";
 import { fetchPdfDocument } from "@/lib/api/pdf-documents";
 import {
@@ -448,7 +448,7 @@ function RittenList() {
       (signal: AbortSignal) =>
         Promise.all([
           listTripTerminals(signal),
-          listCustomProperties({ isActive: true, pageSize: MAX_PAGE_SIZE }, signal),
+          listAllCustomProperties({ isActive: true }, signal),
         ]),
       [],
     ),
@@ -1275,7 +1275,7 @@ function RittenList() {
           vehicles={vehicles.data ? vehicles.data.items : []}
           terminals={filterOptions.data ? filterOptions.data[0] : []}
           customProperties={
-            filterOptions.data ? filterOptions.data[1].items : []
+            filterOptions.data ? filterOptions.data[1] : []
           }
           onChange={setFilters}
           onReset={() => setFilters(EMPTY_RITTEN_FILTERS)}

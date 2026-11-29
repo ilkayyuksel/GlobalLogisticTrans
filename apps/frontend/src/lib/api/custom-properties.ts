@@ -45,6 +45,69 @@ export function listCustomProperties(
   });
 }
 
+/** The largest page `GET /custom-properties` accepts (backend MAX_PAGE_SIZE). */
+export const CUSTOM_PROPERTY_PAGE_SIZE = 200;
+
+export type CollectCustomPropertiesParams = Pick<
+  ListCustomPropertiesParams,
+  "search" | "isActive"
+>;
+
+/**
+ * EVERY property matching `params`, in the backend's order (display order,
+ * then id) — never only the first page.
+ *
+ * ── WHY THIS EXISTS ─────────────────────────────────────────────────────────
+ * Each screen used to ask for one page (100 or 200) and ignore `totalItems`.
+ * Past that size the remaining properties silently vanished from Settings, the
+ * Trip picker, the Ritten filter and the export catalog. Because the backend
+ * pages by display order and the screens then sort alphabetically, the lost
+ * ones were the NEWEST properties, scattered anywhere in the alphabet — so
+ * nothing on screen hinted that the list was cut.
+ *
+ * The number of requests is fixed by the first page's `totalPages`, so this is
+ * bounded. Pages are read sequentially, and a failing page REJECTS: returning
+ * the pages read so far would recreate the very bug this ends. A row that
+ * shifts across a page boundary because of a concurrent write is kept once.
+ * Same pattern as `collectTrips` in `trip-pages.ts`.
+ * ────────────────────────────────────────────────────────────────────────────
+ */
+export async function listAllCustomProperties(
+  params: CollectCustomPropertiesParams = {},
+  signal?: AbortSignal,
+): Promise<CustomProperty[]> {
+  const query = { ...params, pageSize: CUSTOM_PROPERTY_PAGE_SIZE };
+  const firstPage = await listCustomProperties({ ...query, page: 1 }, signal);
+  const byId = new Map<string, CustomProperty>();
+
+  addUnseen(byId, firstPage.items);
+
+  for (let page = 2; page <= firstPage.meta.totalPages; page += 1) {
+    const next = await listCustomProperties({ ...query, page }, signal);
+
+    addUnseen(byId, next.items);
+
+    // The set shrank under us (a property was deleted); there is nothing more.
+    if (next.items.length === 0) {
+      break;
+    }
+  }
+
+  return [...byId.values()];
+}
+
+/** First occurrence wins, so the backend's order is what the caller sees. */
+function addUnseen(
+  byId: Map<string, CustomProperty>,
+  items: readonly CustomProperty[],
+): void {
+  for (const item of items) {
+    if (!byId.has(item.id)) {
+      byId.set(item.id, item);
+    }
+  }
+}
+
 /**
  * Exactly what `CreateCustomPropertyDto` accepts, minus the two fields this
  * screen has no way to fill honestly.

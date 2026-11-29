@@ -46,6 +46,8 @@ export type InvoiceDifferenceKind =
   | "REMOVE"
   | "KEEP_AMOUNT"
   | "INVOICE_HIGHER"
+  /** Trano holds more, shown for comparison only: the line may not be written. */
+  | "NOT_APPLIED"
   | "NOT_PLACEABLE"
   | "UNREADABLE";
 

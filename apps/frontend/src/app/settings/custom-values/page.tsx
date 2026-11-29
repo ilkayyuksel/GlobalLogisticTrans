@@ -14,7 +14,7 @@ import {
   deactivateCustomProperty,
   deleteCustomProperty,
   isRoutePriced,
-  listCustomProperties,
+  listAllCustomProperties,
   updateCustomProperty,
   type CustomPropertyPayload,
 } from "@/lib/api/custom-properties";
@@ -43,8 +43,6 @@ import { cn } from "@/lib/cn";
  * id into a name, and a raw UUID tells an operator nothing.
  */
 
-const PAGE_SIZE = 100;
-
 interface Feedback {
   readonly messageKey: TranslationKey;
   readonly detail?: string;
@@ -65,8 +63,8 @@ export default function CustomValuesPage() {
 
   const properties = useAsync(
     useCallback(
-      (signal: AbortSignal) =>
-        listCustomProperties({ pageSize: PAGE_SIZE }, signal),
+      // The WHOLE catalog, active and inactive: one page used to hide the rest.
+      (signal: AbortSignal) => listAllCustomProperties({}, signal),
       [],
     ),
     [],
@@ -193,7 +191,7 @@ export default function CustomValuesPage() {
       ) : null}
 
       {!isFirstLoad && !properties.error && properties.data ? (
-        properties.data.items.length === 0 ? (
+        properties.data.length === 0 ? (
           <EmptyState
             title={t("settings.custom.empty")}
             description={t("settings.custom.emptyDescription")}
@@ -223,7 +221,7 @@ export default function CustomValuesPage() {
               </thead>
               <tbody>
                 {sortAlphabetically(
-                  properties.data.items,
+                  properties.data,
                   (property) => property.name,
                   (property) => property.id,
                   language,

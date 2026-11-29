@@ -15,6 +15,7 @@ import {
   withMark,
   type InvoiceRowPricing,
 } from "./invoice-reconciliation";
+import { asComparisonOnly } from "./comparison-only";
 import type { PriceReliability } from "./price-reliability";
 
 /**
@@ -45,7 +46,10 @@ export interface TripRowsInput {
 
 export function reconcileTripRows(input: TripRowsInput): InvoiceRowPricing[] {
   const mismatch = combinationMismatchOf(input.rows);
-  const outcomes = reconcileTrip(input, mismatch);
+  const compared = reconcileTrip(input, mismatch);
+  // Shown, never written: every row of the Trip, its EC lines' EK included.
+  const outcomes =
+    mismatch === InvoiceLineMark.COMBINATION_ONLY_IN_TRANO ? compared.map(asComparisonOnly) : compared;
 
   // Every row the transport is charged on is marked, its EC lines included.
   return mismatch === null ? outcomes : outcomes.map((outcome) => withMark(outcome, mismatch));
@@ -62,9 +66,10 @@ export function reconcileTripRows(input: TripRowsInput): InvoiceRowPricing[] {
  *
  * Only Excel        → COMBINATION_ONLY_IN_EXCEL: marked, nothing else changes —
  *                     a GEEN COMBI is still written and its Backload removed.
- * Only this system  → COMBINATION_ONLY_IN_TRANO: marked, and its €50 Backload is
- *                     not added (`backloadRaiseAllowed`). No Combination remark
- *                     can arise: GEEN COMBI needs the Excel's own marking.
+ * Only this system  → COMBINATION_ONLY_IN_TRANO: marked, every component compared
+ *                     and shown, and NOT ONE amount written (`asComparisonOnly`).
+ *                     No Combination remark can arise: GEEN COMBI needs the
+ *                     Excel's own marking.
  */
 function combinationMismatchOf(rows: readonly InvoiceRowMatch[]): InvoiceLineMark | null {
   const transportRows = rows.filter((match) => match.row.costLine === null);
@@ -117,7 +122,7 @@ function reconcileTrip(input: TripRowsInput, mismatch: InvoiceLineMark | null): 
           backloadRemovalAllowed: transportRows.some(
             (match) => match.combination?.verdict === CombinationVerdict.GEEN_COMBI,
           ),
-          backloadRaiseAllowed: mismatch !== InvoiceLineMark.COMBINATION_ONLY_IN_TRANO,
+          comparisonOnly: mismatch === InvoiceLineMark.COMBINATION_ONLY_IN_TRANO,
           ekIsTripTotalWhenPricesMissing: isNormalTransportLine(transportRows, mismatch),
         },
       ),

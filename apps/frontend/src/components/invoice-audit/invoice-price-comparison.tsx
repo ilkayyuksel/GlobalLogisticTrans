@@ -82,6 +82,12 @@ function Outcome({ comparison }: { comparison: InvoicePriceComparison }) {
       );
     case "INVOICE_HIGHER":
       return <span className="text-secondary">{t("invoiceAudit.pricing.notLowered")}</span>;
+    case "NOT_APPLIED":
+      return (
+        <span className="text-warning" title={t("invoiceAudit.pricing.notAppliedHint")}>
+          {t("invoiceAudit.pricing.notApplied")}
+        </span>
+      );
     case "NOT_PLACEABLE":
       return <span className="text-warning">{t("invoiceAudit.pricing.notPlaced")}</span>;
     case "UNREADABLE":

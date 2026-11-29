@@ -59,6 +59,12 @@ export const DifferenceKind = {
   KEEP_AMOUNT: "KEEP_AMOUNT",
   /** The invoice states more than this system holds. Reported, never written. */
   INVOICE_HIGHER: "INVOICE_HIGHER",
+  /**
+   * This system holds more, and the line may not be corrected: the Trip is a
+   * Combination the Excel does not mark (`comparison-only.ts`). Shown beside
+   * the Excel's figure, never written.
+   */
+  NOT_APPLIED: "NOT_APPLIED",
   /** A raise no single cell can carry. Nothing on the line is written. */
   NOT_PLACEABLE: "NOT_PLACEABLE",
   /** A cell holding something that is not an amount. */
@@ -130,8 +136,9 @@ export const InvoiceLineMark = {
   /** The Excel marks the line as a Combination; the Trip is in no group. */
   COMBINATION_ONLY_IN_EXCEL: "COMBINATION_ONLY_IN_EXCEL",
   /**
-   * The Trip is in a group; the Excel marks no Combination. Its €50 Backload
-   * is not added and no Combination remark is written.
+   * The Trip is in a group; the Excel marks no Combination. Its prices are
+   * compared and shown, and NOTHING of them is written — no component, the EK
+   * included (owner, November 2026). No Combination remark is written either.
    */
   COMBINATION_ONLY_IN_TRANO: "COMBINATION_ONLY_IN_TRANO",
 } as const;

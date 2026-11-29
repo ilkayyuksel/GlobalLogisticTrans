@@ -179,7 +179,7 @@ export class InvoiceAuditRowDto {
     enum: Object.values(InvoiceLineMark),
     isArray: true,
     description:
-      "Why a line compared as usual is still marked yellow: no Tarief and no Fuel stated (PRICES_MISSING), the Excel marks a Combination the Trip is not (COMBINATION_ONLY_IN_EXCEL), or the Trip is a Combination the Excel does not mark — its €50 Backload not added (COMBINATION_ONLY_IN_TRANO). Empty when none.",
+      "Why a line compared as usual is still marked yellow: no Tarief and no Fuel stated (PRICES_MISSING), the Excel marks a Combination the Trip is not (COMBINATION_ONLY_IN_EXCEL), or the Trip is a Combination the Excel does not mark — its prices compared and shown, none written (COMBINATION_ONLY_IN_TRANO). Empty when none.",
   })
   marks!: InvoiceLineMark[];
 

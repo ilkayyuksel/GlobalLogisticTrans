@@ -13,14 +13,14 @@ import { CORRECTED_TEXT_ARGB } from "./workbook/cell-marking";
  *
  *   No Tarief and no Fuel stated (empty or `-`)  → neither filled from Trano
  *   Combination in the Excel only (situation A)  → everything as before
- *   Combination in Trano only (situation B)      → its €50 Backload not added,
- *                                                  its Remarks kept as received
+ *   Combination in Trano only (situation B)      → Trano's prices shown, not one
+ *                                                  written; Remarks as received
  *
  * Every Trip is priced at Tarief 200, Fuel 30 (`invoiceWorld`).
  */
 
 const TUESDAY = "2026-10-06";
-const COLUMN = { container: 6, startPoint: 7, endPoint: 11, tarief: 12, fuel: 13, backload: 14, remarks: 21 } as const;
+const COLUMN = { container: 6, startPoint: 7, endPoint: 11, tarief: 12, fuel: 13, backload: 14, tolB: 16, tunnel: 18, others: 19, ek: 20, remarks: 21 } as const;
 const LAST_COLUMN = 21;
 
 function line(booking: string, container: string, amounts: Partial<InvoiceFixtureLine> = {}): InvoiceFixtureLine {
@@ -200,58 +200,137 @@ describe("lines marked yellow although compared as usual", () => {
   /*
    * ── B: COMBINATION IN TRANO ONLY ─────────────────────────────────────────
    * The Trip is grouped — priced with its €50 Backload — and the Excel marks no
-   * Combination on its line: everything compared as ever, except that the €50
-   * is not added; no Combination remark; the row yellow.
+   * Combination on its line (owner, November 2026): every component compared
+   * and SHOWN, Trano beside the Excel, and NOT ONE amount written — no Tarief,
+   * Fuel, Toll, Tunnel, Backload, Others or EK. No Combination remark, no Trano
+   * remark; the row yellow; the warning `COMBINATION_ONLY_IN_TRANO`.
    */
   describe("B. the Trip is in a group, the Excel marks no Combination", () => {
+    /** Trano's snapshot for the grouped Trip: something in every component. */
+    const TRANO = { tarief: "200", brandstof: "30", backload: "50", tol: "12.50", tunnel: "8", others: "25", ek: "40" };
+    /** The Excel's line: lower, equal and higher amounts, the Backload left empty. */
+    const STATED = { tarief: 190, fuel: 28.5, backload: null, tolB: 10, tunnel: 8, others: 30, ek: 35 } as const;
+    const PRICE_COLUMNS = [COLUMN.tarief, COLUMN.fuel, COLUMN.backload, COLUMN.tolB, COLUMN.tunnel, COLUMN.others, COLUMN.ek];
+
     beforeEach(() => {
       world.trips.push(aTrip("grouped", "ANRDUB2810001", "EUCU1000001", TUESDAY, { tripGroupId: "group-1" }));
-      world.backloadOf.set("grouped", "50");
+      world.amountsOf.set("grouped", TRANO);
     });
 
-    it("10. the whole row yellow", async () => {
-      const checked = await world.check([line("ANRDUB2810001", "EUCU1000001")]);
+    const checkStated = (extra: Partial<InvoiceFixtureLine> = {}) =>
+      world.check([line("ANRDUB2810001", "EUCU1000001", { ...STATED, ...extra })]);
+
+    it("1/2. shows Trano's figure beside the Excel's for all seven components", async () => {
+      const checked = await checkStated();
+
+      expect(
+        checked.result.rows[0].comparisons.map((each) => [each.component, each.excelValue, each.tranoValue, each.outcome, each.writtenValue]),
+      ).toEqual([
+        ["Tarief", "190.00", "200.00", "NOT_APPLIED", null],
+        ["Fuel", "28.50", "30.00", "NOT_APPLIED", null],
+        ["Backload", "0.00", "50.00", "NOT_APPLIED", null],
+        ["Tol", "10.00", "12.50", "NOT_APPLIED", null],
+        ["Tunnel", "8.00", "8.00", "UNCHANGED", null],
+        ["Others", "30.00", "25.00", "INVOICE_HIGHER", null],
+        ["EK", "35.00", "40.00", "NOT_APPLIED", null],
+      ]);
+    });
+
+    it("3/4/5. writes no price component, the EK included, and nothing in red", async () => {
+      const checked = await checkStated();
+
+      expect(PRICE_COLUMNS.map((column) => checked.cell(2, column).value)).toEqual([190, 28.5, null, 10, 8, 30, 35]);
+      expect(PRICE_COLUMNS.some((column) => isRed(checked.cell(2, column)))).toBe(false);
+      expect(checked.result.rows[0].differences.every((difference) => difference.correctedValue === null)).toBe(true);
+      expect(checked.result.summary).toMatchObject({ priceCorrected: 0, correctedCells: 0 });
+    });
+
+    it("6. the downloaded file carries the original price values, a Fuel formula included", async () => {
+      const received = await buildInvoiceWorkbook({ lines: [line("ANRDUB2810001", "EUCU1000001", { ...STATED, fuel: "formula" })] });
+      const before = new ExcelJS.Workbook();
+
+      await before.xlsx.load(received as unknown as ArrayBuffer);
+
+      const checked = await world.checkFile(received);
+      const original = before.worksheets[0].getRow(2);
+
+      expect(PRICE_COLUMNS.map((column) => checked.cell(2, column).value)).toEqual(
+        PRICE_COLUMNS.map((column) => original.getCell(column).value),
+      );
+    });
+
+    it("7/8. warns on that line only, and marks the whole row yellow", async () => {
+      const checked = await checkStated();
 
       expect(checked.result.rows[0].marks).toEqual(["COMBINATION_ONLY_IN_TRANO"]);
+      expect(checked.result.rows[0].pricingStatus).toBe("INVOICE_HIGHER");
       expectWholeRowYellow(checked, 2);
     });
 
-    it("11. no €50 Backload added, nor shown as agreeing", async () => {
-      const checked = await world.check([line("ANRDUB2810001", "EUCU1000001")]);
+    it("9. adds no Trano remark, Custom Property or note", async () => {
+      world.propertiesOf.set("grouped", ["Flat", "Stop", "Chassis"]);
+      world.confirmations.push({ tripId: "grouped", ccNumber: "4220981", amount: new Prisma.Decimal(0) });
+      world.trips[0] = { ...world.trips[0], ...TRANO_REMARK_FACTS };
+
+      const checked = await checkStated({ remarks: "tar 869 , Kaai" });
+
+      expect(checked.cell(2, COLUMN.remarks).value).toBe("tar 869 , Kaai");
+      expect(isRed(checked.cell(2, COLUMN.remarks))).toBe(false);
+      expect(checked.result.rows[0].remarks).toBeNull();
+    });
+
+    it("an empty Remarks cell stays empty", async () => {
+      world.propertiesOf.set("grouped", ["Flat"]);
+      world.trips[0] = { ...world.trips[0], ...TRANO_REMARK_FACTS };
+
+      const checked = await checkStated();
+
+      // The fixture writes an empty Remarks cell as "": it stays exactly that.
+      expect(checked.cell(2, COLUMN.remarks).value).toBe("");
+      expect(checked.result.rows[0].remarks).toBeNull();
+    });
+
+    it("10. adds no €50 Backload, and shows it as Trano's", async () => {
+      const checked = await checkStated();
 
       expect(checked.cell(2, COLUMN.backload).value).toBeNull();
-      expect(checked.result.rows[0].comparisons.map((comparison) => comparison.component)).not.toContain("Backload");
-      expect(checked.result.totals.columns.find((each) => each.column.startsWith("Backload"))).toMatchObject({
-        before: expect.any(String),
+      expect(checked.result.rows[0].comparisons.find((each) => each.component === "Backload")).toMatchObject({
+        excelCellEmpty: true,
+        tranoValue: "50.00",
+        writtenValue: null,
       });
     });
 
-    it("12/13. every other component compared as ever, and no Combination remark", async () => {
-      const checked = await world.check([line("ANRDUB2810001", "EUCU1000001", { remarks: "tar 869" })]);
+    it("a Backload the invoice already states agrees, and stays", async () => {
+      const checked = await checkStated({ backload: 50 });
 
-      expect(checked.cell(2, COLUMN.tarief).value).toBe(200);
-      expect(isRed(checked.cell(2, COLUMN.tarief))).toBe(true);
-      expect(checked.result.rows[0].differences.map((difference) => difference.component)).toEqual(["Tarief"]);
-      expect(checked.cell(2, COLUMN.remarks).value).toBe("tar 869");
+      expect(checked.cell(2, COLUMN.backload).value).toBe(50);
+      expect(checked.result.rows[0].comparisons.find((each) => each.component === "Backload")).toMatchObject({
+        outcome: "UNCHANGED",
+      });
+    });
+
+    it("no Combination remark", async () => {
+      const checked = await checkStated({ remarks: "tar 869" });
+
       expect(String(checked.cell(2, COLUMN.remarks).value)).not.toMatch(/COMBI/i);
     });
 
-    it("a Backload the invoice already states is compared as ever", async () => {
-      const checked = await world.check([line("ANRDUB2810001", "EUCU1000001", { backload: 50 })]);
-
-      expect(checked.cell(2, COLUMN.backload).value).toBe(50);
-      expect(checked.result.rows[0].comparisons.find((comparison) => comparison.component === "Backload")).toMatchObject({
-        outcome: "UNCHANGED",
-      });
-      expect(checked.result.rows[0].marks).toEqual(["COMBINATION_ONLY_IN_TRANO"]);
-    });
-
-    it("17. missing prices too: neither filled, no Backload, marked once for both reasons", async () => {
-      const checked = await world.check([line("ANRDUB2810001", "EUCU1000001", { tarief: null, fuel: null })]);
+    it("17. missing prices too: Trano's Tarief and Fuel shown, the cells kept, marked once for both reasons", async () => {
+      const checked = await checkStated({ tarief: "-", fuel: null });
 
       expect(checked.result.rows[0].marks).toEqual(["PRICES_MISSING", "COMBINATION_ONLY_IN_TRANO"]);
+      expect(checked.result.rows[0].pricingStatus).not.toBe("AMOUNT_UNREADABLE");
+      expect(
+        checked.result.rows[0].comparisons
+          .filter((each) => ["Tarief", "Fuel"].includes(each.component))
+          .map((each) => [each.component, each.tranoValue, each.writtenValue]),
+      ).toEqual([
+        ["Tarief", "200.00", null],
+        ["Fuel", "30.00", null],
+      ]);
       expect([checked.cell(2, COLUMN.tarief).value, checked.cell(2, COLUMN.fuel).value, checked.cell(2, COLUMN.backload).value]).toEqual([
-        null,
+        "-",
         null,
         null,
       ]);
@@ -259,49 +338,24 @@ describe("lines marked yellow although compared as usual", () => {
       expectWholeRowYellow(checked, 2);
     });
 
-    /*
-     * Situation B keeps the customer's Remarks as received (owner, November
-     * 2026): no Trano fact, no Custom Property, no Extra notities.
-     */
-    it("keeps the Remarks as received: no Trano facts, no Custom Properties, no notes", async () => {
-      world.propertiesOf.set("grouped", ["Flat", "Stop", "Chassis"]);
-      world.confirmations.push({ tripId: "grouped", ccNumber: "4220981", amount: new Prisma.Decimal(0) });
-      world.trips[0] = { ...world.trips[0], ...TRANO_REMARK_FACTS };
-
-      const checked = await world.check([line("ANRDUB2810001", "EUCU1000001", { remarks: "tar 869 , Kaai" })]);
-
-      expect(checked.cell(2, COLUMN.remarks).value).toBe("tar 869 , Kaai");
-      expect(isRed(checked.cell(2, COLUMN.remarks))).toBe(false);
-      expect(checked.result.rows[0].remarks).toBeNull();
-      // Prices, mark and yellow as ever.
-      expect(checked.cell(2, COLUMN.tarief).value).toBe(200);
-      expect(checked.cell(2, COLUMN.backload).value).toBeNull();
-      expect(checked.result.rows[0].marks).toEqual(["COMBINATION_ONLY_IN_TRANO"]);
-      expectWholeRowYellow(checked, 2);
-    });
-
-    it("an empty Remarks cell stays empty", async () => {
-      world.propertiesOf.set("grouped", ["Flat"]);
-      world.trips[0] = { ...world.trips[0], ...TRANO_REMARK_FACTS };
-
-      const checked = await world.check([line("ANRDUB2810001", "EUCU1000001")]);
-
-      // The fixture writes an empty Remarks cell as "": it stays exactly that.
-      expect(checked.cell(2, COLUMN.remarks).value).toBe("");
-      expect(checked.result.rows[0].remarks).toBeNull();
-    });
-
-    it("18. marks every row the transport is charged on, its EC line included", async () => {
+    it("5/18. marks every row the transport is charged on, and leaves its EC line's EK as stated", async () => {
       world.confirmations.push({ tripId: "grouped", ccNumber: "4220981", amount: new Prisma.Decimal(110) });
-      world.ekOf.set("grouped", "110");
+      world.amountsOf.set("grouped", { ...TRANO, ek: "110" });
 
       const checked = await world.check([
-        line("ANRDUB2810001", "EUCU1000001"),
-        { ...line("ANRDUB2810001", "EUCU1000001"), tarief: null, fuel: null, ek: 110, remarks: "EC 4220981", containerType: null, startPoint: null, endPoint: null },
+        line("ANRDUB2810001", "EUCU1000001", { ...STATED, ek: null }),
+        { ...line("ANRDUB2810001", "EUCU1000001"), tarief: null, fuel: null, ek: 90, remarks: "EC 4220981", containerType: null, startPoint: null, endPoint: null },
       ]);
 
       expect(checked.result.rows.map((row) => row.trip?.id)).toEqual(["grouped", "grouped"]);
       expect(checked.result.rows.map((row) => row.marks)).toEqual([["COMBINATION_ONLY_IN_TRANO"], ["COMBINATION_ONLY_IN_TRANO"]]);
+      expect(checked.cell(3, COLUMN.ek).value).toBe(90);
+      expect(isRed(checked.cell(3, COLUMN.ek))).toBe(false);
+      expect(checked.result.rows[1].comparisons.find((each) => each.component === "EK")).toMatchObject({
+        excelValue: "90.00",
+        tranoValue: "110.00",
+        outcome: "NOT_APPLIED",
+      });
       expectWholeRowYellow(checked, 2);
       expectWholeRowYellow(checked, 3);
     });

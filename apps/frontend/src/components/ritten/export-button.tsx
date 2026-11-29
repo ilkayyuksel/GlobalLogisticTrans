@@ -3,11 +3,11 @@
 import { useState } from "react";
 
 import { userFacingMessage } from "@/lib/api/client";
-import { listCustomProperties } from "@/lib/api/custom-properties";
+import { listAllCustomProperties } from "@/lib/api/custom-properties";
 import { fetchPricingSnapshots } from "@/lib/api/pricing";
 import { ExportTooLargeError, fetchTripsForExport } from "@/lib/api/trip-export";
 import { fetchTripExportLabels } from "@/lib/api/trip-export-labels";
-import { MAX_PAGE_SIZE, type ListTripsParams } from "@/lib/api/trips";
+import type { ListTripsParams } from "@/lib/api/trips";
 import { useLanguage, useTranslation } from "@/lib/i18n/language-provider";
 import { combinationPalette } from "@/lib/ritten/combination";
 import {
@@ -117,11 +117,9 @@ export function ExportButton({
          * reflected. It decides which names belong in Info: fixed-price and
          * chosen by an operator — see `toManualPropertyIds`.
          */
-        const properties = await listCustomProperties({
-          pageSize: MAX_PAGE_SIZE,
-        });
-        const manualPropertyIds = toManualPropertyIds(properties.items);
-        const unpricedPropertyIds = toUnpricedPropertyIds(properties.items);
+        const properties = await listAllCustomProperties();
+        const manualPropertyIds = toManualPropertyIds(properties);
+        const unpricedPropertyIds = toUnpricedPropertyIds(properties);
 
         const rows = trips.map((trip) =>
           toBasicRow(

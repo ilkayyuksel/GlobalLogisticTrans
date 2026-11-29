@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 import type { EffectivePricing } from "../../trip-pricing/effective-pricing";
-import { isMissingPrice, round } from "../workbook/invoice-amounts";
+import { EMPTY_AMOUNT, isMissingPrice, round } from "../workbook/invoice-amounts";
 import type { InvoiceColumn } from "../workbook/invoice-columns";
 import type { InvoiceSheetRow } from "../workbook/invoice-sheet";
 import { expectedFuel, reconcileFuel } from "./fuel-reconciliation";
@@ -44,10 +44,12 @@ export interface LineContext {
   /** The Backload may be removed: an established GEEN COMBI. */
   readonly backloadRemovalAllowed?: boolean;
   /**
-   * False when the Trip is a Combination the Excel does not mark as one: its
-   * €50 Backload is then not added to the invoice (owner, November 2026).
+   * Nothing of the line will be written: the Trip is a Combination the Excel
+   * does not mark as one (owner, November 2026, `comparison-only.ts`). Every
+   * component is then compared for the preview — the Combination Backload,
+   * and a Tarief and Fuel the line leaves empty or `-`, included.
    */
-  readonly backloadRaiseAllowed?: boolean;
+  readonly comparisonOnly?: boolean;
   /**
    * The transport is no Combination in this system nor in the Excel: when the
    * line states no Tarief and no Fuel, its EK is read as the transport's total
@@ -106,16 +108,35 @@ export function reconcileLine(
    * other component is compared as always; a dash in Tarief or Fuel is no
    * longer a reason to leave the whole line unread.
    */
-  const outcomes = compareLine(
-    rows,
-    pricing,
-    context,
-    context.ekIsTripTotalWhenPricesMissing === true
-      ? [TRIP_TOTAL_IN_EK]
-      : INVOICE_COMPONENTS.filter((component) => !PRICE_COLUMNS.includes(component.correctionColumn)),
-  );
+  const outcomes = context.comparisonOnly === true
+    ? compareLine(rows.map(withPriceDashesAsEmpty), pricing, context, INVOICE_COMPONENTS)
+    : compareLine(
+        rows,
+        pricing,
+        context,
+        context.ekIsTripTotalWhenPricesMissing === true
+          ? [TRIP_TOTAL_IN_EK]
+          : INVOICE_COMPONENTS.filter((component) => !PRICE_COLUMNS.includes(component.correctionColumn)),
+      );
 
   return outcomes.map((outcome) => withMark(outcome, InvoiceLineMark.PRICES_MISSING));
+}
+
+/**
+ * The row as a comparison-only line reads it: a dash in Tarief or Fuel is the
+ * customer stating nothing, so Trano's figure is shown against an empty cell.
+ * Only ever read — such a line writes nothing, so its dashes stay in the file.
+ */
+function withPriceDashesAsEmpty(row: InvoiceSheetRow): InvoiceSheetRow {
+  const amounts = { ...row.amounts };
+
+  for (const column of PRICE_COLUMNS) {
+    if (amounts[column]?.dash === true) {
+      amounts[column] = EMPTY_AMOUNT;
+    }
+  }
+
+  return { ...row, amounts };
 }
 
 /** The components a transport's total is made of, each counted once. */
@@ -172,9 +193,7 @@ function compareLine(
   }
 
   const differences: InvoicePricingDifference[] = [];
-  const comparedComponents = components.filter((component) => !isBackloadWithheld(component, rows, pricing, context));
-
-  for (const component of comparedComponents) {
+  for (const component of components) {
     const difference =
       component.correctionColumn === "fuel"
         ? reconcileFuel(rows, pricing, component, context, differences)
@@ -202,7 +221,7 @@ function compareLine(
       return toRows(rows, differences.map(withoutWrite), InvoicePricingStatus.NOT_DISTRIBUTABLE);
     }
 
-    const agreements = toAgreements(rows, pricing, context, differences, comparedComponents);
+    const agreements = toAgreements(rows, pricing, context, differences, components);
 
     return toRows(rows, differences, InvoicePricingStatus.NOT_DISTRIBUTABLE).map((outcome, index) => ({
       ...outcome,
@@ -210,7 +229,7 @@ function compareLine(
     }));
   }
 
-  const agreements = toAgreements(rows, pricing, context, differences, comparedComponents);
+  const agreements = toAgreements(rows, pricing, context, differences, components);
 
   return rows.map((row, index) => {
     const own = differences.filter((difference) => difference.correctionRowNumber === row.rowNumber);
@@ -246,25 +265,6 @@ function toAgreements(
       ),
     )
     .filter((agreement) => !agreement.expectedValue.isZero() || !(agreement.invoiceValue ?? new Prisma.Decimal(0)).isZero());
-}
-
-/**
- * A Backload raise this line does not get: the Trip is a Combination the Excel
- * does not mark as one, so its €50 is not added (owner, November 2026). Only
- * the RAISE is withheld — a Backload the invoice already states is compared as
- * always — and the Backload is then neither written nor reported as agreeing.
- */
-function isBackloadWithheld(
-  component: InvoiceComponent,
-  rows: readonly InvoiceSheetRow[],
-  pricing: EffectivePricing,
-  context: LineContext,
-): boolean {
-  return (
-    component.correctionColumn === "backload" &&
-    context.backloadRaiseAllowed === false &&
-    decideComponent(sumOf(rows, component.columns), round(component.expected(pricing))) === ComponentDecision.RAISE
-  );
 }
 
 function reconcileComponent(

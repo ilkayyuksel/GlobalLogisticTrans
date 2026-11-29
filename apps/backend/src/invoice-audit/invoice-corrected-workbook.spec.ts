@@ -142,9 +142,12 @@ describe("the corrected weekly invoice", () => {
      */
     async function aWeekToCorrect() {
       trips.findManyForInvoice.mockResolvedValue([
-        // Grouped, so its price carries a Backload — which the line, marking no
-        // Combination, does not get (owner, November 2026).
-        { ...trip("trip-1", "DUBANR2718284", "EUCU4581604"), tripGroupId: "group-1" },
+        /*
+         * Not grouped: a grouped Trip on a line marking no Combination is only
+         * compared, never written (`COMBINATION_ONLY_IN_TRANO`, owner, November
+         * 2026), and this week is about what IS written.
+         */
+        trip("trip-1", "DUBANR2718284", "EUCU4581604"),
         trip("trip-2", "ANRDUB2725107", "TLLU1595717"),
       ]);
       effectivePricing.findForTrips.mockResolvedValue(
@@ -154,7 +157,6 @@ describe("the corrected weekly invoice", () => {
             pricing({
               tarief: "370",
               brandstof: "37.00",
-              backload: "50",
               tol: "63.84",
               tunnel: "36.36",
               others: "84",
@@ -194,7 +196,7 @@ describe("the corrected weekly invoice", () => {
       const { sheet } = await correct(await aWeekToCorrect());
 
       expect(amountAt(sheet, 2, COLUMN.tarief)).toBe(370);
-      // No Combination on the line: its €50 is not added.
+      // Neither side charges a Backload.
       expect(amountAt(sheet, 2, COLUMN.backload)).toBeNull();
       expect(amountAt(sheet, 2, COLUMN.tolB)).toBe(63.84);
       expect(amountAt(sheet, 2, COLUMN.tunnel)).toBe(36.36);
@@ -252,8 +254,8 @@ describe("the corrected weekly invoice", () => {
         priceNotDistributable: 0,
         correctedCells: 6,
       });
-      expect(row.marks).toEqual(["COMBINATION_ONLY_IN_TRANO"]);
-      expect(result.result.markedRowNumbers).toEqual([2]);
+      expect(row.marks).toEqual([]);
+      expect(result.result.markedRowNumbers).toEqual([]);
     });
   });
 
