@@ -56,14 +56,21 @@ export interface FuelCellInput {
    * not record one. Without it, step 2 is simply skipped.
    */
   readonly systemRate: Prisma.Decimal | null;
+  /**
+   * The cell must show exactly `systemFuel`, lower included (owner, 30
+   * November 2026) — rather than the higher of the two.
+   */
+  readonly replace?: boolean;
 }
 
 export interface FuelCellPlan {
   readonly action: FuelCellAction;
   /** What the cell will SHOW, at the money precision. */
   readonly shown: Prisma.Decimal;
-  /** True when the shown amount goes up — the only case that is marked red. */
+  /** True when the shown amount goes up. */
   readonly raised: boolean;
+  /** True when it goes DOWN — only ever in replace mode. Marked red too. */
+  readonly lowered: boolean;
   /** The existing formula is the one that stays. */
   readonly keepsOwnFormula: boolean;
   /** The formula to write, for `FORMULA`. */
@@ -75,14 +82,15 @@ export interface FuelCellPlan {
 export function planFuelCell(input: FuelCellInput): FuelCellPlan {
   const original = round(input.cell.value ?? new Prisma.Decimal(0));
   const system = round(input.systemFuel);
-  const target = system.greaterThan(original) ? system : original;
+  const target = input.replace === true || system.greaterThan(original) ? system : original;
   const raised = target.greaterThan(original);
+  const lowered = target.lessThan(original);
 
   /*
-   * Nothing goes up and nothing underneath it moves: a plain figure, or a
+   * Nothing moves and nothing underneath it moves: a plain figure, or a
    * formula whose Tarief stays what it was, keeps showing what it shows.
    */
-  if (!raised && !(input.cell.formula && input.tariefChanged)) {
+  if (!raised && !lowered && !(input.cell.formula && input.tariefChanged)) {
     return unchanged(original);
   }
 
@@ -100,6 +108,7 @@ export function planFuelCell(input: FuelCellInput): FuelCellPlan {
       action: FuelCellAction.FORMULA,
       shown: target,
       raised,
+      lowered,
       keepsOwnFormula: true,
       formula: input.cell.formula,
       result: own,
@@ -108,11 +117,12 @@ export function planFuelCell(input: FuelCellInput): FuelCellPlan {
 
   const systemFormula = toSystemFormula(input, target);
 
-  if (raised && systemFormula !== null) {
+  if ((raised || lowered) && systemFormula !== null) {
     return {
       action: FuelCellAction.FORMULA,
       shown: target,
       raised,
+      lowered,
       keepsOwnFormula: false,
       ...systemFormula,
     };
@@ -122,6 +132,7 @@ export function planFuelCell(input: FuelCellInput): FuelCellPlan {
     action: FuelCellAction.VALUE,
     shown: target,
     raised,
+    lowered,
     keepsOwnFormula: false,
     formula: null,
     result: null,
@@ -153,6 +164,7 @@ function unchanged(shown: Prisma.Decimal): FuelCellPlan {
     action: FuelCellAction.UNCHANGED,
     shown,
     raised: false,
+    lowered: false,
     keepsOwnFormula: false,
     formula: null,
     result: null,

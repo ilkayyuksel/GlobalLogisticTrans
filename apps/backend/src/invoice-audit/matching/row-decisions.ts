@@ -41,14 +41,25 @@ export interface RowDecision {
  * the search here: one CLOSED is MATCHED, several CLOSED are AMBIGUOUS, only
  * unfinished ones are NOT_FINISHED — handing the line on could settle it
  * against a different, closed Trip on the same booking.
+ *
+ * ── THE PLANNING DATE OUTRANKS THE CONTAINER (owner, 30 November 2026) ──────
+ * Priority: booking, then the Trip's CURRENT planning date, then the
+ * container. A Trip on the line's date only through the day it was ORDERED for
+ * does not end the search while another Trip under the same booking is
+ * PLANNED on that date: the holders planned on it are preferred, and when none
+ * of them is, the line is handed on (null) so the booking-and-date rule can
+ * choose among all of them (`decideByOwnBooking`).
  */
 export function decideByContainer(
   row: InvoiceSheetRow,
   onDate: readonly Trip[],
 ): RowDecision | null {
-  const holding = onDate.filter(
+  const allHolding = onDate.filter(
     (trip) => normalizeContainerNumber(trip.containerNumber) === row.normalizedContainerNumber,
   );
+  const plannedOnDate = onDate.some((trip) => isPlannedOn(trip, row.planningDate));
+  const holdingPlanned = allHolding.filter((trip) => isPlannedOn(trip, row.planningDate));
+  const holding = plannedOnDate ? holdingPlanned : allHolding;
 
   if (holding.length === 0) {
     return null;
@@ -95,8 +106,10 @@ export interface PartialCandidates {
  * when exactly ONE of them holds it — compared exactly, as every booking in
  * this matching is — that Trip is the line's, and its container and date are
  * written over the line's where they differ (`toBookingDecidedCorrection`).
- * The container never outvotes the booking. No such Trip, or several: still
- * AMBIGUOUS, and nothing is chosen.
+ * The container never outvotes the booking. Several Trips holding it: the one
+ * PLANNED on the line's date is the line's — the date outvotes the container
+ * too (owner, 30 November 2026). None, or several left: still AMBIGUOUS, and
+ * nothing is chosen.
  */
 export function decideByTwoValues(
   row: InvoiceSheetRow,
@@ -127,21 +140,56 @@ export function decideByTwoValues(
   return { ...decided(InvoiceRowStatus.MATCHED, only, [only]), ...toCorrection(row, only, partial) };
 }
 
-/** Several Trips share two values: the one holding the line's own booking, or none. */
+/**
+ * Several Trips share two values: the line's Trip by booking, then current
+ * planning date, then container (owner, 30 November 2026) — or none.
+ */
 function decideByOwnBooking(row: InvoiceSheetRow, candidates: readonly Trip[]): RowDecision {
-  const ownBooking = candidates.filter((trip) => row.bookingNumber !== "" && trip.bookingNumber === row.bookingNumber);
+  const trip = chooseByBookingDateContainer(row, candidates);
 
-  if (ownBooking.length !== 1) {
+  if (trip === null) {
     return decided(InvoiceRowStatus.AMBIGUOUS, null, candidates);
   }
 
-  const [trip] = ownBooking;
 
   if (trip.status !== TripStatus.CLOSED) {
     return decided(InvoiceRowStatus.NOT_FINISHED, null, [trip]);
   }
 
   return { ...decided(InvoiceRowStatus.MATCHED, trip, [trip]), ...toBookingDecidedCorrection(row, trip) };
+}
+
+/**
+ * The one Trip the priority names, or null:
+ *
+ *   1. the exact booking — a container under another booking never chooses;
+ *   2. the CURRENT planning date equal to the line's — one such Trip is it;
+ *   3. the container — among those planned on the line's date when several
+ *      are, otherwise among every Trip holding the booking;
+ *   a single Trip holding the booking is it, as before. Anything left
+ *   undecided is null: never a guess.
+ */
+function chooseByBookingDateContainer(row: InvoiceSheetRow, candidates: readonly Trip[]): Trip | null {
+  const ownBooking = candidates.filter((trip) => row.bookingNumber !== "" && trip.bookingNumber === row.bookingNumber);
+  const planned = ownBooking.filter((trip) => isPlannedOn(trip, row.planningDate));
+  const holdsContainer = (trip: Trip) =>
+    row.normalizedContainerNumber !== "" && normalizeContainerNumber(trip.containerNumber) === row.normalizedContainerNumber;
+  const only = (trips: readonly Trip[]) => (trips.length === 1 ? trips[0] : null);
+
+  if (planned.length === 1) {
+    return planned[0];
+  }
+
+  if (planned.length > 1) {
+    return only(planned.filter(holdsContainer));
+  }
+
+  return only(ownBooking.filter(holdsContainer)) ?? only(ownBooking);
+}
+
+/** The Trip's planning date is the line's — its planned day, not the day it was ordered for. */
+function isPlannedOn(trip: Trip, invoiceDate: string): boolean {
+  return trip.planningDate !== null && toIsoDate(trip.planningDate) === invoiceDate;
 }
 
 /**

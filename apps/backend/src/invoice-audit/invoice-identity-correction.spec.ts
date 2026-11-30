@@ -278,10 +278,46 @@ describe("an invoice line with one misprinted value", () => {
       expect(toIsoDate(cell(2, COLUMN.date).value as Date)).toBe(TUESDAY);
     });
 
-    it("pairs of values pointing at different Trips: AMBIGUOUS", async () => {
-      // Date + booking say t1; booking + container say t2.
+    /*
+     * Date + booking say t1; booking + container say t2. Both hold the line's
+     * booking, and t1 is PLANNED on the line's date: the date outvotes the
+     * container (owner, 30 November 2026). t1's container is written.
+     */
+    it("pairs of values pointing at different Trips under one booking: the one planned on the line's date", async () => {
       database.push(aTrip("t1", "ANRDUB2813025", "EUCU4590355", TUESDAY));
       database.push(aTrip("t2", "ANRDUB2813025", "EUCU4590366", WEDNESDAY));
+
+      const { rows } = await check([line(TUESDAY, "ANRDUB2813025", "EUCU4590366"), line(MONDAY, "OTHER", "EUCU1111111")]);
+
+      expect(rows[0]).toMatchObject({
+        status: "MATCHED",
+        trip: { id: "t1" },
+        containerCorrection: { tripContainerNumber: "EUCU4590355" },
+        dateCorrection: null,
+      });
+    });
+
+    /*
+     * Neither is planned on the line's date: the container is the last word
+     * (owner, 30 November 2026) — t2 holds it, and its date is corrected.
+     */
+    it("pairs of values pointing at different Trips, neither planned on the line's date: the container decides", async () => {
+      database.push(aTrip("t1", "ANRDUB2813025", "EUCU4590355", WEDNESDAY, { originalPlanningDate: day(TUESDAY) }));
+      database.push(aTrip("t2", "ANRDUB2813025", "EUCU4590366", WEDNESDAY));
+
+      const { rows } = await check([line(TUESDAY, "ANRDUB2813025", "EUCU4590366"), line(MONDAY, "OTHER", "EUCU1111111")]);
+
+      expect(rows[0]).toMatchObject({
+        status: "MATCHED",
+        trip: { id: "t2" },
+        containerCorrection: null,
+        dateCorrection: { invoicePlanningDate: TUESDAY, tripPlanningDate: WEDNESDAY },
+      });
+    });
+
+    it("neither planned on the line's date, neither holding its container: AMBIGUOUS", async () => {
+      database.push(aTrip("t1", "ANRDUB2813025", "EUCU4590355", WEDNESDAY, { originalPlanningDate: day(TUESDAY) }));
+      database.push(aTrip("t2", "ANRDUB2813025", "EUCU4590377", MONDAY, { originalPlanningDate: day(TUESDAY) }));
 
       const { rows } = await check([line(TUESDAY, "ANRDUB2813025", "EUCU4590366"), line(MONDAY, "OTHER", "EUCU1111111")]);
 

@@ -44,6 +44,8 @@ export type InvoicePricingStatus =
 export type InvoiceDifferenceKind =
   | "RAISE"
   | "REMOVE"
+  /** Written though Trano is LOWER: a component the line must carry exactly as Trano holds it. */
+  | "REPLACE"
   | "KEEP_AMOUNT"
   | "INVOICE_HIGHER"
   /** Trano holds more, shown for comparison only: the line may not be written. */

@@ -204,9 +204,9 @@ describe("withSingleRoutePrices", () => {
   });
 
   /*
-   * A valid override is the Trip's effective price (owner, November 2026):
-   * the component an operator overrode keeps that figure; the others still
-   * come from the ordinary route.
+   * The ordinary route's own figures, always (owner, 30 November 2026): an
+   * operator's override on the Trip is not the ordinary route's price, and the
+   * Fuel is the stored percentage of the ROUTE's Tarief.
    */
   describe("with an operator's override on the Trip", () => {
     const override = (componentCode: string, engineAmount: number, amount: number): EffectiveAmount => ({
@@ -216,26 +216,23 @@ describe("withSingleRoutePrices", () => {
       correctableAmount: new Prisma.Decimal(amount),
       source: PricingAmountSource.OVERRIDE,
     });
-    const overridden = (tarief: number, extra: EffectiveAmount[] = [], amounts: Partial<Record<"tol" | "tunnel", number>> = {}) => ({
-      ...stored,
-      components: [override(EffectiveComponent.BASE_PRICE, 180, tarief), engine(EffectiveComponent.FUEL_SURCHARGE, 27), ...extra],
-      tarief: new Prisma.Decimal(tarief),
-      // The Fuel the effective pricing states on the overridden Tarief: 15 %.
-      brandstof: new Prisma.Decimal(tarief).times(0.15),
-      tol: new Prisma.Decimal(amounts.tol ?? 12),
-      tunnel: new Prisma.Decimal(amounts.tunnel ?? 8),
+
+    it.each([300, 150])("a Tarief override of %s is not used: the route's 260, Fuel 15 % of it", (tarief) => {
+      const priced = withSingleRoutePrices(
+        {
+          ...stored,
+          components: [override(EffectiveComponent.BASE_PRICE, 180, tarief), engine(EffectiveComponent.FUEL_SURCHARGE, 27)],
+          tarief: new Prisma.Decimal(tarief),
+          brandstof: new Prisma.Decimal(tarief).times(0.15),
+        },
+        ordinary,
+        new Prisma.Decimal(15),
+      )!;
+
+      expect([priced.tarief, priced.brandstof, priced.tol, priced.tunnel].map(String)).toEqual(["260", "39", "20", "9"]);
     });
 
-    it.each([
-      ["higher than the ordinary route", 300, "45"],
-      ["lower than the ordinary route", 150, "22.5"],
-    ])("a Tarief override %s is the Tarief, and its Fuel follows it", (_name, tarief, fuel) => {
-      const priced = withSingleRoutePrices(overridden(tarief), ordinary, new Prisma.Decimal(15))!;
-
-      expect([priced.tarief, priced.brandstof, priced.tol, priced.tunnel].map(String)).toEqual([String(tarief), fuel, "20", "9"]);
-    });
-
-    it("a Toll or Tunnel override is kept; the other components still come from the route", () => {
+    it("a Toll or Tunnel override is not used: the route's", () => {
       const priced = withSingleRoutePrices(
         {
           ...stored,
@@ -247,7 +244,7 @@ describe("withSingleRoutePrices", () => {
         new Prisma.Decimal(15),
       )!;
 
-      expect([priced.tarief, priced.brandstof, priced.tol, priced.tunnel].map(String)).toEqual(["260", "39", "35", "4"]);
+      expect([priced.tol, priced.tunnel].map(String)).toEqual(["20", "9"]);
     });
   });
 

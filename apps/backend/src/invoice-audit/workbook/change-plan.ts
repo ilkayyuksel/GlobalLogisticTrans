@@ -134,6 +134,7 @@ export function planChanges(input: ChangePlanInput): ChangePlan {
 const CHANGE_WORDS: Partial<Record<DifferenceKind, string>> = {
   [DifferenceKind.RAISE]: "verhoogd",
   [DifferenceKind.REMOVE]: "verwijderd",
+  [DifferenceKind.REPLACE]: "vervangen",
   [DifferenceKind.KEEP_AMOUNT]: "bedrag vastgezet",
 };
 

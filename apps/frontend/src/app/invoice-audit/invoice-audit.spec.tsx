@@ -584,7 +584,7 @@ describe("Excel factuurcontrole", () => {
       [
         "COMBINATION_ONLY_IN_TRANO_SINGLE_ROUTE_PRICES",
         "COMBI IN TRANO, ZELFDE PLANNINGSDATUM — ENKELVOUDIGE ROUTEPRIJZEN TOEGEPAST",
-        "Trano registreert beide ritten als combi, maar met dezelfde planningsdatum: de gewone routeprijzen zijn gecontroleerd. Backload en Others zijn bewust niet aangepast.",
+        "Trano registreert beide ritten als combi, maar met dezelfde planningsdatum: de gewone routeprijzen zijn toegepast en Brandstof is op het route-Tarief berekend. Backload is bewust niet aangepast en er zijn geen remarks of Custom Properties toegevoegd.",
       ],
     ])("warns %s with its own words, and never says the price was not adjusted", async (mark, warning, detail) => {
       requestMock.mockResolvedValue(
@@ -984,21 +984,42 @@ describe("Excel factuurcontrole", () => {
         expect(cellsOf(table, "Others")).toEqual(["€30.00", "€25.00", "niet verlaagd"]);
       });
 
-      it("25. the same planning date: the ordinary route applied, Backload and Others shown, not applied", async () => {
+      /* 30 November 2026: a component the line must carry exactly is REPLACED, lower included. */
+      it("shows a component replaced by a LOWER Trano price as replaced, in red, with the written value", async () => {
+        const table = await show({
+          pricingStatus: "PRICING_CORRECTED",
+          marks: ["COMBINATION_ONLY_IN_TRANO_COMBINATION_PRICES"],
+          comparisons: [
+            comparison("Tarief", "REPLACE", "250.00", "220.00", "220.00"),
+            comparison("Fuel", "REPLACE", "50.00", "44.00", "44.00"),
+            comparison("Tunnel", "RAISE", "12.00", "15.00", "15.00"),
+            comparison("Backload", "INVOICE_HIGHER", "70.00", "50.00"),
+          ],
+        });
+
+        expect(cellsOf(table, "Tarief")).toEqual(["€250.00", "€220.00", "vervangen door €220.00"]);
+        expect(cellsOf(table, "Fuel")).toEqual(["€50.00", "€44.00", "vervangen door €44.00"]);
+        expect(within(table).getByText("vervangen door €220.00")).toHaveClass("text-danger");
+        expect(cellsOf(table, "Tunnel")).toEqual(["€12.00", "€15.00", "wordt €15.00"]);
+        expect(cellsOf(table, "Backload")).toEqual(["€70.00", "€50.00", "niet verlaagd"]);
+      });
+
+      it("25. the same planning date: the route's prices replace, the Backload shown but not applied, Others raised", async () => {
         const table = await show({
           pricingStatus: "PRICING_CORRECTED",
           marks: ["COMBINATION_ONLY_IN_TRANO_SINGLE_ROUTE_PRICES"],
           comparisons: [
-            comparison("Tarief", "RAISE", "200.00", "260.00", "260.00"),
-            comparison("Fuel", "RAISE", "30.00", "39.00", "39.00"),
+            comparison("Tarief", "REPLACE", "250.00", "200.00", "200.00"),
+            comparison("Fuel", "REPLACE", "40.00", "30.00", "30.00"),
             comparison("Backload", "NOT_APPLIED", "0.00", "50.00", null, true),
-            comparison("Others", "NOT_APPLIED", "10.00", "25.00"),
+            comparison("Others", "RAISE", "10.00", "25.00", "25.00"),
           ],
         });
 
-        expect(cellsOf(table, "Tarief")).toEqual(["€200.00", "€260.00", "wordt €260.00"]);
+        expect(cellsOf(table, "Tarief")).toEqual(["€250.00", "€200.00", "vervangen door €200.00"]);
+        expect(cellsOf(table, "Fuel")).toEqual(["€40.00", "€30.00", "vervangen door €30.00"]);
         expect(cellsOf(table, "Backload")).toEqual(["€0.00(leeg)", "€50.00", "niet toegepast"]);
-        expect(cellsOf(table, "Others")).toEqual(["€10.00", "€25.00", "niet toegepast"]);
+        expect(cellsOf(table, "Others")).toEqual(["€10.00", "€25.00", "wordt €25.00"]);
       });
 
       it("proposes no Trano price for a price that cannot be relied on", async () => {

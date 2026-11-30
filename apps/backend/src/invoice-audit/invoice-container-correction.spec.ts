@@ -321,13 +321,18 @@ describe("the revised match, through the whole invoice check", () => {
     });
   });
 
+  /*
+   * Since 30 November 2026 a Trip PLANNED on the line's date outvotes one only
+   * ordered for it (`decideByOwnBooking`). Two Trips both planned on the line's
+   * date and booking stay AMBIGUOUS — the case below.
+   */
   describe("a misprinted container that two Trips could answer", () => {
     async function ambiguousRun() {
       holding([
         trip("trip-a", { containerNumber: "EUCU1111111", originalPlanningDate: ORDERED }),
         trip("trip-b", {
           containerNumber: "EUCU2222222",
-          planningDate: new Date(Date.UTC(2026, 9, 5)),
+          planningDate: PLANNED,
           originalPlanningDate: PLANNED,
         }),
       ]);
@@ -337,7 +342,30 @@ describe("the revised match, through the whole invoice check", () => {
       );
     }
 
-    /** G — over both dates together: AMBIGUOUS. */
+    it("G — one planned on the line's date, one only ordered for it: the planned one, its container written", async () => {
+      holding([
+        trip("trip-a", { containerNumber: "EUCU1111111", originalPlanningDate: ORDERED }),
+        trip("trip-b", {
+          containerNumber: "EUCU2222222",
+          planningDate: new Date(Date.UTC(2026, 9, 5)),
+          originalPlanningDate: PLANNED,
+        }),
+      ]);
+
+      const applied = await apply(upload(await styled([line({ containerNumber: "EUCU 9999999" })])));
+      const container = (await readBack(applied.workbook)).getRow(2).getCell(COLUMN.containerNumber);
+
+      expect(applied.result.rows[0]).toMatchObject({
+        status: "MATCHED",
+        trip: { id: "trip-a" },
+        containerCorrection: { tripContainerNumber: "EUCU1111111" },
+        dateCorrection: null,
+      });
+      expect(container.value).toBe("EUCU1111111");
+      expect(container.font?.color?.argb).toBe(RED);
+    });
+
+    /** Both planned on the line's date and booking: AMBIGUOUS. */
     it("reports AMBIGUOUS with both candidates", async () => {
       const applied = await ambiguousRun();
 

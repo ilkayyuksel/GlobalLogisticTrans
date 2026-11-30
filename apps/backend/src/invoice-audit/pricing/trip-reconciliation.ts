@@ -1,12 +1,6 @@
 import { Prisma } from "@prisma/client";
 
-import {
-  EffectiveComponent,
-  EkSource,
-  PricingAmountSource,
-  ekSourceOf,
-  fuelOnTarief,
-} from "../../trip-pricing/effective-pricing";
+import { EffectiveComponent, EkSource, ekSourceOf, fuelOnTarief } from "../../trip-pricing/effective-pricing";
 import type { CurrentTripPricing } from "../../trip-pricing/effective-pricing.service";
 import {
   CombinationVerdict,
@@ -76,8 +70,15 @@ export function reconcileTripRows(input: TripRowsInput): InvoiceRowPricing[] {
   return mismatch === null ? outcomes : outcomes.map((outcome) => withMark(outcome, mismatch));
 }
 
-/** What the ordinary route leaves as the invoice states it (owner, November 2026). */
-const KEPT_ON_SINGLE_ROUTE: readonly InvoiceColumn[] = ["backload", "others"];
+/**
+ * The components a Combination only in Trano writes EXACTLY as Trano holds
+ * them, lower included — on either path (owner, 30 November 2026). Backload,
+ * Others and EK keep the raise-only rule.
+ */
+const REPLACED_COLUMNS: readonly InvoiceColumn[] = ["tarief", "fuel", "tolB", "tunnel"];
+
+/** What the ordinary route leaves exactly as the invoice states it (owner, 30 November 2026). */
+const KEPT_ON_SINGLE_ROUTE: readonly InvoiceColumn[] = ["backload"];
 
 /**
  * A Combination only in Trano, by the path its pair takes. Every row the
@@ -90,14 +91,17 @@ function reconcileTranoOnly(input: TripRowsInput, decision: TranoOnlyDecision | 
     outcomes.map((outcome) => withMark(outcome, mark));
 
   if (decision?.handling === TranoOnlyHandling.COMBINATION_PRICES) {
-    return marked(reconcileTrip(input, mismatch), InvoiceLineMark.COMBINATION_ONLY_IN_TRANO_COMBINATION_PRICES);
+    return marked(
+      reconcileTrip(input, mismatch, { replacedColumns: REPLACED_COLUMNS }),
+      InvoiceLineMark.COMBINATION_ONLY_IN_TRANO_COMBINATION_PRICES,
+    );
   }
 
   if (decision?.handling === TranoOnlyHandling.SINGLE_ROUTE_PRICES) {
     const singleRoute = { ...input, pricing: withSingleRoutePrices(input.pricing, decision.prices, input.fuelRate) };
 
     return marked(
-      reconcileTrip(singleRoute, mismatch, { shownOnlyColumns: KEPT_ON_SINGLE_ROUTE }),
+      reconcileTrip(singleRoute, mismatch, { shownOnlyColumns: KEPT_ON_SINGLE_ROUTE, replacedColumns: REPLACED_COLUMNS }),
       InvoiceLineMark.COMBINATION_ONLY_IN_TRANO_SINGLE_ROUTE_PRICES,
     );
   }
@@ -110,20 +114,17 @@ function reconcileTranoOnly(input: TripRowsInput, decision: TranoOnlyDecision | 
 
 /**
  * The stored pricing with the Trip's ORDINARY route in place of its
- * Combination leg — the Trip's own effective price on that route:
+ * Combination leg (owner, 30 November 2026):
  *
- *   Tarief, Toll, Tunnel  the route configuration's figure — or, when an
- *                         operator overrode that component on the Trip, the
- *                         override (owner, November 2026: a valid override is
- *                         the Trip's effective price and is never ignored);
- *   Fuel                  the stored percentage on that Tarief, by the one
- *                         central rule (`fuelOnTarief`) — nothing calculated here;
- *   Backload, Others, EK  the stored ones.
+ *   Tarief, Toll, Tunnel  the route configuration's own figures — not the
+ *                         Combination's, and not the Trip's stored Tarief or an
+ *                         override on it;
+ *   Fuel                  the stored percentage on the ROUTE's Tarief, by the
+ *                         one central rule (`fuelOnTarief`) — nothing
+ *                         calculated here;
+ *   Backload, Others, EK  the Trip's own stored ones.
  *
- * Only ever a value for this comparison; nothing is stored. It is the Trano
- * side of the comparison and nothing more: the raise-only rule decides what is
- * written, so an override — above or below the route — never lowers an Excel
- * amount (owner, 30 November 2026).
+ * Only ever a value for this comparison; nothing is stored.
  */
 export function withSingleRoutePrices(
   pricing: CurrentTripPricing | null,
@@ -134,13 +135,7 @@ export function withSingleRoutePrices(
     return null;
   }
 
-  const overridden = (componentCode: string) =>
-    pricing.components.some(
-      (component) => component.componentCode === componentCode && component.source === PricingAmountSource.OVERRIDE,
-    );
-  const tarief = overridden(EffectiveComponent.BASE_PRICE) ? pricing.tarief : prices.tarief;
-  const tol = overridden(EffectiveComponent.TOLL) ? pricing.tol : prices.tol;
-  const tunnel = overridden(EffectiveComponent.TUNNEL) ? pricing.tunnel : prices.tunnel;
+  const { tarief, tol, tunnel } = prices;
   const brandstof = fuelOnTarief(pricing, tarief, fuelRate);
 
   return {
@@ -193,7 +188,7 @@ export function combinationMismatchOf(rows: readonly InvoiceRowMatch[]): Invoice
 function reconcileTrip(
   input: TripRowsInput,
   mismatch: InvoiceLineMark | null,
-  lineOptions: Pick<LineContext, "comparisonOnly" | "shownOnlyColumns"> = {},
+  lineOptions: Pick<LineContext, "comparisonOnly" | "shownOnlyColumns" | "replacedColumns"> = {},
 ): InvoiceRowPricing[] {
   const { rows, pricing, reliability } = input;
 

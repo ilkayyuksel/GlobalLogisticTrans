@@ -59,8 +59,10 @@ const RELIABLE_PRICING: readonly InvoicePricingStatus[] = [
  *
  * ── A COMBINATION ONLY THIS SYSTEM KNOWS (owner, November 2026) ─────────────
  * Its pair not settled (`COMBINATION_ONLY_IN_TRANO`): the Remarks stay exactly
- * as received. Settled, the Trip's facts are completed as on any line; on
- * different days, where its Combination prices were applied, `WEL COMBI` too.
+ * as received. On different days, where its Combination prices were applied,
+ * the Trip's facts are completed as on any line, and `WEL COMBI` added. On the
+ * same day, where its ordinary route's prices were applied, NOTHING is added —
+ * no `WEL COMBI`, no Trano fact, no Custom Property (owner, 30 November 2026).
  *
  * Running it twice changes nothing the second time: everything it added is then
  * stated.
@@ -101,11 +103,17 @@ function planRow(
   }
 
   /*
-   * A Combination only this system knows whose pair was not settled: the
-   * customer's Remarks stay exactly as received — none of the Trip's facts, no
-   * note, no Combination remark (owner, November 2026).
+   * A Combination only this system knows whose pair was not settled, or one
+   * priced on its ordinary route because both legs share a day: the customer's
+   * Remarks stay exactly as received — none of the Trip's facts, no note, no
+   * Combination remark (owner, November 2026).
    */
-  if (outcome?.marks?.includes(InvoiceLineMark.COMBINATION_ONLY_IN_TRANO) ?? false) {
+  const marks = outcome?.marks ?? [];
+
+  if (
+    marks.includes(InvoiceLineMark.COMBINATION_ONLY_IN_TRANO) ||
+    marks.includes(InvoiceLineMark.COMBINATION_ONLY_IN_TRANO_SINGLE_ROUTE_PRICES)
+  ) {
     return null;
   }
 

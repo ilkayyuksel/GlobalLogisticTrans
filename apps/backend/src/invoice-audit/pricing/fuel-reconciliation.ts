@@ -27,7 +27,12 @@ export function expectedFuel(
   pricing: EffectivePricing,
   context: LineContext,
 ): Prisma.Decimal {
-  return round(fuelOnTarief(pricing, finalLineTarief(rows, pricing), context.fuelRate));
+  return round(fuelOnTarief(pricing, finalLineTarief(rows, pricing, context), context.fuelRate));
+}
+
+/** The line's Fuel must state exactly this system's, lower included (`replacedColumns`). */
+function replacesFuel(context: LineContext): boolean {
+  return context.replacedColumns?.includes("fuel") ?? false;
 }
 
 /**
@@ -57,12 +62,12 @@ export function reconcileFuel(
   const tariefRow = tarief?.correctionRowNumber ?? null;
 
   if (carriers.length > 1) {
-    const decision = decideComponent(stated, expected);
+    const decision = decideComponent(stated, expected, { replace: replacesFuel(context) });
     const followsRaisedTarief = carriers.some(
       (row) => row.rowNumber === tariefRow && row.amounts.fuel?.formula,
     );
 
-    if (decision === ComponentDecision.RAISE || followsRaisedTarief) {
+    if (decision === ComponentDecision.RAISE || decision === ComponentDecision.REPLACE || followsRaisedTarief) {
       return notPlaceable(base, rows[0].rowNumber, `Fuel staat op ${carriers.length} regels van deze factuur.`);
     }
 
@@ -83,6 +88,7 @@ export function reconcileFuel(
     tariefChanged,
     systemFuel: expected,
     systemRate: context.fuelRate,
+    replace: replacesFuel(context),
   });
 
   if (plan.action === FuelCellAction.UNCHANGED) {
@@ -103,7 +109,7 @@ export function reconcileFuel(
       target.rowNumber,
       plan.shown,
       write,
-      plan.raised ? DifferenceKind.RAISE : DifferenceKind.KEEP_AMOUNT,
+      plan.raised ? DifferenceKind.RAISE : plan.lowered ? DifferenceKind.REPLACE : DifferenceKind.KEEP_AMOUNT,
     ),
     keepsFormula: plan.keepsOwnFormula,
   };
@@ -111,14 +117,20 @@ export function reconcileFuel(
 
 /**
  * The Tarief the line states once this check is done with it: only ever raised,
- * so the higher of the invoice's and this system's.
+ * so the higher of the invoice's and this system's — or exactly this system's
+ * when the Tarief is replaced (`replacedColumns`).
  */
 function finalLineTarief(
   rows: readonly InvoiceSheetRow[],
   pricing: EffectivePricing,
+  context: LineContext,
 ): Prisma.Decimal {
   const stated = round(sumOf(rows, TARIEF_COLUMNS) ?? new Prisma.Decimal(0));
   const system = round(pricing.tarief);
+
+  if (context.replacedColumns?.includes("tarief")) {
+    return system;
+  }
 
   return stated.greaterThan(system) ? stated : system;
 }

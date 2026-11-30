@@ -14,9 +14,15 @@ import { round } from "../workbook/invoice-amounts";
  *   equal          UNCHANGED
  *   system lower   INVOICE_HIGHER  nothing is written; the preview says so
  *
- * The one exception is a removal the caller must explicitly allow: the Backload
- * of a line the Excel calls a Combination while this system has established it
- * is none (`GEEN COMBI`). Nothing else may ever lower an amount.
+ * Two exceptions the caller must explicitly allow:
+ *
+ *   REMOVE   the Backload of a line the Excel calls a Combination while this
+ *            system has established it is none (`GEEN COMBI`);
+ *   REPLACE  a component the invoice must carry EXACTLY as this system holds
+ *            it, lower included — Tarief, Fuel, Toll and Tunnel of a
+ *            Combination only in Trano (owner, 30 November 2026).
+ *
+ * Nothing else may ever lower an amount.
  *
  * An empty cell states nothing and compares as zero, so an empty Tunnel against
  * 36,20 is raised. A cell this check cannot READ never reaches this function:
@@ -27,6 +33,8 @@ export const ComponentDecision = {
   RAISE: "RAISE",
   INVOICE_HIGHER: "INVOICE_HIGHER",
   REMOVE: "REMOVE",
+  /** The amount goes DOWN to this system's figure — only when `replace` is allowed. */
+  REPLACE: "REPLACE",
 } as const;
 
 export type ComponentDecision =
@@ -38,6 +46,11 @@ export interface ComponentDecisionOptions {
    * it. Only the Backload of an established `GEEN COMBI` sets this.
    */
   readonly removalAllowed?: boolean;
+  /**
+   * The invoice amount is REPLACED by this system's, lower ones included: the
+   * component must state exactly what this system holds.
+   */
+  readonly replace?: boolean;
 }
 
 export function decideComponent(
@@ -53,6 +66,10 @@ export function decideComponent(
   }
 
   if (system.lessThan(invoice)) {
+    if (options.replace) {
+      return ComponentDecision.REPLACE;
+    }
+
     return options.removalAllowed && system.isZero()
       ? ComponentDecision.REMOVE
       : ComponentDecision.INVOICE_HIGHER;

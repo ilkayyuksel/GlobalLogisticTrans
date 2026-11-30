@@ -394,3 +394,253 @@ describe("several finished Trips sharing two of a line's values: the line's own 
   });
 });
 
+
+/*
+ * ── SEVERAL TRIPS UNDER THE LINE'S BOOKING: THE PLANNING DATE DECIDES ───────
+ * The owner's case (30 November 2026): the Excel states 13/11/2026 ·
+ * ANRBEL2831678 · EUCU4590102. Trano holds, under that booking:
+ *
+ *   EUCU4040220 · planned 13/11/2026 — date + booking
+ *   EUCU4590102 · planned 16/11/2026 — booking + container
+ *
+ * The one PLANNED on the line's date is its Trip; the container a different
+ * candidate holds never overrules that.
+ */
+describe("several Trips under the line's own booking: the one planned on the line's date", () => {
+  const DAY = "2026-11-13";
+  const BOOKING = "ANRBEL2831678";
+  let world: InvoiceWorld;
+
+  const lineOf = (overrides: Partial<InvoiceFixtureLine> = {}): InvoiceFixtureLine => ({
+    planningDate: day(DAY),
+    bookingNumber: BOOKING,
+    containerNumber: "EUCU 4590102",
+    tarief: 200,
+    fuel: 30,
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    world = invoiceWorld();
+    world.trips.push(aTrip("on-date", BOOKING, "EUCU4040220", DAY), aTrip("later", BOOKING, "EUCU4590102", "2026-11-16"));
+    world.amountsOf.set("on-date", { tarief: "210", brandstof: "31.50" });
+    world.amountsOf.set("later", { tarief: "999", brandstof: "99" });
+  });
+
+  it("1/2/5. chooses the Trip planned on the line's date, though the line's container is the other's — and prices on it", async () => {
+    const checked = await world.check([lineOf()]);
+
+    expect(checked.result.rows[0]).toMatchObject({
+      status: "MATCHED",
+      trip: { id: "on-date" },
+      containerCorrection: { invoiceContainerNumber: "EUCU 4590102", tripContainerNumber: "EUCU4040220" },
+      dateCorrection: null,
+    });
+    expect([checked.cell(2, COLUMN.tarief).value, checked.cell(2, COLUMN.fuel).value]).toEqual([210, 31.5]);
+  });
+
+  it("3/4. writes the chosen Trip's container in red; the date stays 13/11/2026", async () => {
+    const checked = await world.check([lineOf()]);
+
+    expect(checked.cell(2, COLUMN.container).value).toBe("EUCU4040220");
+    expect(isRed(checked.cell(2, COLUMN.container))).toBe(true);
+    expect(toPlanningDate(checked.cell(2, COLUMN.planningDate).value)).toBe(DAY);
+    expect(isRed(checked.cell(2, COLUMN.planningDate))).toBe(false);
+    expect(checked.cell(2, COLUMN.bookingNumber).value).toBe(BOOKING);
+  });
+
+  it("6. two Trips under the booking both planned on the line's date: AMBIGUOUS, nothing written", async () => {
+    world.trips.push(aTrip("twin", BOOKING, "EUCU4040299", DAY));
+
+    const checked = await world.check([lineOf()]);
+
+    expect(checked.result.rows[0]).toMatchObject({ status: "AMBIGUOUS", trip: null, containerCorrection: null });
+    expect(checked.cell(2, COLUMN.container).value).toBe("EUCU 4590102");
+  });
+
+  it("7. none of them planned on the line's date: the container decides, the date is corrected", async () => {
+    // Ordered for the 13th, since replanned to the 14th.
+    world.trips[0] = aTrip("on-date", BOOKING, "EUCU4040220", "2026-11-14", { originalPlanningDate: day(DAY) });
+
+    const checked = await world.check([lineOf()]);
+
+    expect(checked.result.rows[0]).toMatchObject({
+      status: "MATCHED",
+      trip: { id: "later" },
+      containerCorrection: null,
+      dateCorrection: { invoicePlanningDate: DAY, tripPlanningDate: "2026-11-16" },
+    });
+  });
+
+  it("8. one Trip under the booking: the existing correction, unchanged", async () => {
+    world.trips.splice(1, 1);
+
+    const checked = await world.check([lineOf()]);
+
+    expect(checked.result.rows[0]).toMatchObject({
+      status: "MATCHED",
+      trip: { id: "on-date" },
+      containerCorrection: { tripContainerNumber: "EUCU4040220" },
+    });
+  });
+
+  it("9. the same choice whatever order the candidates come in", async () => {
+    world.trips.reverse();
+
+    const checked = await world.check([lineOf()]);
+
+    expect(checked.result.rows[0]).toMatchObject({ status: "MATCHED", trip: { id: "on-date" } });
+  });
+
+  it("10. changes no Trip's container or planning date in Trano", async () => {
+    const before = storedState(world);
+
+    await world.check([lineOf()]);
+
+    expect(storedState(world)).toBe(before);
+  });
+});
+
+/*
+ * ── THE MATCHING PRIORITY: BOOKING → CURRENT PLANNING DATE → CONTAINER ──────
+ * (owner, 30 November 2026). Applied in both matching steps: an exact match on
+ * all three values through the ORIGINAL order date no longer ends the search
+ * while a Trip under the same booking is PLANNED on the line's date.
+ */
+describe("the matching priority: booking, then current planning date, then container", () => {
+  const DAY = "2026-11-13";
+  const BOOKING = "ANRBEL2831678";
+  let world: InvoiceWorld;
+
+  const lineOf = (overrides: Partial<InvoiceFixtureLine> = {}): InvoiceFixtureLine => ({
+    planningDate: day(DAY),
+    bookingNumber: BOOKING,
+    containerNumber: "EUCU 4590102",
+    tarief: 200,
+    fuel: 30,
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    world = invoiceWorld();
+  });
+
+  it("8/11/12/14/15. an exact match through the ORIGINAL date does not displace the Trip PLANNED on the line's date", async () => {
+    // B holds the line's container and was ordered for the 13th, but is planned on the 16th.
+    world.trips.push(
+      aTrip("A", BOOKING, "EUCU4040220", DAY),
+      aTrip("B", BOOKING, "EUCU4590102", "2026-11-16", { originalPlanningDate: day(DAY) }),
+    );
+    world.amountsOf.set("A", { tarief: "210", brandstof: "31.50" });
+    world.amountsOf.set("B", { tarief: "999", brandstof: "99" });
+
+    const checked = await world.check([lineOf()]);
+
+    expect(checked.result.rows[0]).toMatchObject({
+      status: "MATCHED",
+      trip: { id: "A" },
+      containerCorrection: { invoiceContainerNumber: "EUCU 4590102", tripContainerNumber: "EUCU4040220" },
+      dateCorrection: null,
+    });
+    expect(checked.cell(2, COLUMN.container).value).toBe("EUCU4040220");
+    expect(isRed(checked.cell(2, COLUMN.container))).toBe(true);
+    expect(checked.cell(2, COLUMN.bookingNumber).value).toBe(BOOKING);
+    expect([checked.cell(2, COLUMN.tarief).value, checked.cell(2, COLUMN.fuel).value]).toEqual([210, 31.5]);
+  });
+
+  it("3. two Trips planned on the line's date: the container chooses", async () => {
+    world.trips.push(aTrip("A", BOOKING, "EUCU4040220", DAY), aTrip("B", BOOKING, "EUCU4590102", DAY));
+
+    const checked = await world.check([lineOf()]);
+
+    expect(checked.result.rows[0]).toMatchObject({ status: "MATCHED", trip: { id: "B" }, containerCorrection: null });
+  });
+
+  it("4. two Trips planned on the line's date with the same container: AMBIGUOUS", async () => {
+    world.trips.push(aTrip("A", BOOKING, "EUCU4590102", DAY), aTrip("B", BOOKING, "EUCU4590102", DAY));
+
+    const checked = await world.check([lineOf()]);
+
+    expect(checked.result.rows[0]).toMatchObject({ status: "AMBIGUOUS", trip: null, containerCorrection: null });
+  });
+
+  it("two Trips planned on the line's date, neither holding its container: AMBIGUOUS, nothing corrected", async () => {
+    world.trips.push(aTrip("A", BOOKING, "EUCU4040220", DAY), aTrip("B", BOOKING, "EUCU4040299", DAY));
+
+    const checked = await world.check([lineOf()]);
+
+    expect(checked.result.rows[0]).toMatchObject({ status: "AMBIGUOUS", trip: null, containerCorrection: null });
+    expect(checked.cell(2, COLUMN.container).value).toBe("EUCU 4590102");
+  });
+
+  it("5/13. none planned on the line's date, one holding its container: the fallback chooses it and corrects the date", async () => {
+    world.trips.push(
+      aTrip("A", BOOKING, "EUCU4040220", "2026-11-14", { originalPlanningDate: day(DAY) }),
+      aTrip("B", BOOKING, "EUCU4590102", "2026-11-16"),
+    );
+
+    const checked = await world.check([lineOf()]);
+
+    expect(checked.result.rows[0]).toMatchObject({
+      status: "MATCHED",
+      trip: { id: "B" },
+      dateCorrection: { invoicePlanningDate: DAY, tripPlanningDate: "2026-11-16" },
+    });
+    expect(toPlanningDate(checked.cell(2, COLUMN.planningDate).value)).toBe("2026-11-16");
+    expect(isRed(checked.cell(2, COLUMN.planningDate))).toBe(true);
+  });
+
+  it("6. none planned on the line's date and no container to tell them apart: AMBIGUOUS", async () => {
+    world.trips.push(
+      aTrip("A", BOOKING, "EUCU4040220", "2026-11-14", { originalPlanningDate: day(DAY) }),
+      aTrip("B", BOOKING, "EUCU4040299", "2026-11-15", { originalPlanningDate: day(DAY) }),
+    );
+
+    const checked = await world.check([lineOf()]);
+
+    expect(checked.result.rows[0]).toMatchObject({ status: "AMBIGUOUS", trip: null });
+  });
+
+  it("7. no Trip with the exact booking: the container alone chooses nothing", async () => {
+    world.trips.push(aTrip("X", "ANRBEL2899991", "EUCU4590102", DAY), aTrip("Y", "ANRBEL2899992", "EUCU4590102", DAY));
+
+    const checked = await world.check([lineOf()]);
+
+    expect(checked.result.rows[0]).toMatchObject({ status: "AMBIGUOUS", trip: null });
+  });
+
+  it("9. the same choice whatever order the candidates come in", async () => {
+    const trips = [aTrip("A", BOOKING, "EUCU4040220", DAY), aTrip("B", BOOKING, "EUCU4590102", "2026-11-16", { originalPlanningDate: day(DAY) })];
+
+    world.trips.push(...trips);
+    const forward = await world.check([lineOf()]);
+
+    world.trips.reverse();
+    const backward = await world.check([lineOf()]);
+
+    expect([forward, backward].map((checked) => checked.result.rows[0].trip?.id)).toEqual(["A", "A"]);
+  });
+
+  it("10. one Trip under the booking: as before", async () => {
+    world.trips.push(aTrip("A", BOOKING, "EUCU4590102", DAY));
+
+    const checked = await world.check([lineOf()]);
+
+    expect(checked.result.rows[0]).toMatchObject({ status: "MATCHED", trip: { id: "A" }, containerCorrection: null, dateCorrection: null });
+  });
+
+  it("16/17. the preview's decision is the download's, and nothing in Trano changes", async () => {
+    world.trips.push(
+      aTrip("A", BOOKING, "EUCU4040220", DAY),
+      aTrip("B", BOOKING, "EUCU4590102", "2026-11-16", { originalPlanningDate: day(DAY) }),
+    );
+    const before = storedState(world);
+
+    const checked = await world.check([lineOf()]);
+    const row = checked.result.rows[0];
+
+    expect(checked.cell(2, COLUMN.container).value).toBe(row.containerCorrection?.tripContainerNumber);
+    expect(checked.result.summary).toMatchObject({ containerCorrected: 1, dateCorrected: 0 });
+    expect(storedState(world)).toBe(before);
+  });
+});

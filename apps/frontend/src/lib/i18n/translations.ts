@@ -75,7 +75,7 @@ const nl = {
     "Trano registreert beide ritten als combi en hun planningsdatums verschillen: de combi-prijzen van Trano zijn toegepast.",
   "invoiceAudit.combinationOnlyInTrano.singleRoutePrices": "COMBI IN TRANO, ZELFDE PLANNINGSDATUM — ENKELVOUDIGE ROUTEPRIJZEN TOEGEPAST",
   "invoiceAudit.combinationOnlyInTrano.singleRoutePricesDetail":
-    "Trano registreert beide ritten als combi, maar met dezelfde planningsdatum: de gewone routeprijzen zijn gecontroleerd. Backload en Others zijn bewust niet aangepast.",
+    "Trano registreert beide ritten als combi, maar met dezelfde planningsdatum: de gewone routeprijzen zijn toegepast en Brandstof is op het route-Tarief berekend. Backload is bewust niet aangepast en er zijn geen remarks of Custom Properties toegevoegd.",
   "invoiceAudit.bookingCorrected.detail": "Op de factuur:",
   "invoiceAudit.combination.RECOGNISED": "Combinatie herkend",
   "invoiceAudit.combination.GEEN_COMBI": "GEEN COMBI, Backload verwijderd",
@@ -115,6 +115,9 @@ const nl = {
   "invoiceAudit.pricing.compare.result": "Resultaat",
   "invoiceAudit.pricing.compare.unchanged": "geen wijziging",
   "invoiceAudit.pricing.compare.written": "wordt",
+  "invoiceAudit.pricing.compare.replaced": "vervangen door",
+  "invoiceAudit.pricing.compare.replacedHint":
+    "Verplicht vervangen door de Trano-prijs, ook al is die lager; in rood naar het Excel-bestand geschreven.",
   "invoiceAudit.pricing.compare.empty": "leeg",
   "invoiceAudit.pricing.filledFromTrano":
     "Excel bevat geen transportprijzen; lege cellen tellen als € 0,00 en de Trano-prijzen worden ingevuld.",
@@ -1401,7 +1404,7 @@ const tr: Translations = {
     "Trano her iki seferi kombi olarak kaydediyor ve planlama tarihleri farklı: Trano'nun kombi fiyatları uygulandı.",
   "invoiceAudit.combinationOnlyInTrano.singleRoutePrices": "COMBI IN TRANO, ZELFDE PLANNINGSDATUM — ENKELVOUDIGE ROUTEPRIJZEN TOEGEPAST",
   "invoiceAudit.combinationOnlyInTrano.singleRoutePricesDetail":
-    "Trano her iki seferi kombi olarak kaydediyor, ancak planlama tarihi aynı: normal rota fiyatları kontrol edildi. Backload ve Others bilerek değiştirilmedi.",
+    "Trano her iki seferi kombi olarak kaydediyor, ancak planlama tarihi aynı: normal rota fiyatları uygulandı ve yakıt rota tarifesi üzerinden hesaplandı. Backload bilerek değiştirilmedi ve hiçbir not veya Custom Property eklenmedi.",
   "invoiceAudit.bookingCorrected.detail": "Faturada:",
   "invoiceAudit.combination.RECOGNISED": "Kombinasyon tanındı",
   "invoiceAudit.combination.GEEN_COMBI": "Kombinasyon değil, Backload kaldırıldı",
@@ -1442,6 +1445,9 @@ const tr: Translations = {
   "invoiceAudit.pricing.compare.result": "Sonuç",
   "invoiceAudit.pricing.compare.unchanged": "değişiklik yok",
   "invoiceAudit.pricing.compare.written": "olur",
+  "invoiceAudit.pricing.compare.replaced": "şununla değiştirildi",
+  "invoiceAudit.pricing.compare.replacedHint":
+    "Daha düşük olsa bile zorunlu olarak Trano fiyatıyla değiştirildi; Excel dosyasına kırmızı olarak yazılır.",
   "invoiceAudit.pricing.compare.empty": "boş",
   "invoiceAudit.pricing.filledFromTrano":
     "Excel'de taşıma fiyatı yok; boş hücreler € 0,00 sayılır ve Trano fiyatları doldurulur.",

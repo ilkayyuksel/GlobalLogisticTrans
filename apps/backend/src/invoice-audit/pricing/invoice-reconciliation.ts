@@ -59,6 +59,13 @@ export interface LineContext {
    */
   readonly shownOnlyColumns?: readonly InvoiceColumn[];
   /**
+   * Components the line must carry EXACTLY as this system holds them: written
+   * when lower too (`REPLACE`), not only when higher — Tarief, Fuel, Toll and
+   * Tunnel of a Combination only in Trano (owner, 30 November 2026). The Fuel
+   * then follows the Tarief this system holds, which the line ends with.
+   */
+  readonly replacedColumns?: readonly InvoiceColumn[];
+  /**
    * The transport is no Combination in this system nor in the Excel: when the
    * line states no Tarief and no Fuel, its EK is read as the transport's total
    * (owner, November 2026). See `TRIP_TOTAL_IN_EK`.
@@ -300,6 +307,7 @@ function reconcileComponent(
   const stated = sumOf(rows, component.columns);
   const decision = decideComponent(stated, expected, {
     removalAllowed: component.correctionColumn === "backload" && context.backloadRemovalAllowed,
+    replace: context.replacedColumns?.includes(component.correctionColumn) ?? false,
   });
 
   if (decision === ComponentDecision.UNCHANGED) {
@@ -331,13 +339,14 @@ function reconcileComponent(
 
   const corrected = round(expected.minus(othersInRow(target, component)));
 
-  // Cannot happen for a raise on one row; kept so a negative can never be written.
+  // A raise on one row cannot get here; a replacement below what the row's
+  // other columns of the component already state can, and is never written.
   if (corrected.isNegative()) {
-    return notPlaceable(base, target.rowNumber, `${component.label} kan niet verhoogd worden zonder een negatieve cel.`);
+    return notPlaceable(base, target.rowNumber, `${component.label} kan niet aangepast worden zonder een negatieve cel.`);
   }
 
   return written(base, component, target.rowNumber, corrected, {
     kind: "VALUE",
     value: corrected,
-  }, DifferenceKind.RAISE);
+  }, decision === ComponentDecision.REPLACE ? DifferenceKind.REPLACE : DifferenceKind.RAISE);
 }

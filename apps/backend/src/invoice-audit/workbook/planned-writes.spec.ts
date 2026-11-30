@@ -65,14 +65,20 @@ describe("plannedWrites: what a row may write, decided once more by its marks", 
     expect(columnsOf(row([InvoiceLineMark.COMBINATION_ONLY_IN_TRANO_COMBINATION_PRICES]))).toEqual(EVERY_COLUMN);
   });
 
-  it("the same planning date: never the Backload or Others, whatever was planned", () => {
+  /* Since 30 November 2026 the Others may be raised on this path; the Backload never. */
+  it("the same planning date: never the Backload, whatever was planned", () => {
     expect(columnsOf(row([InvoiceLineMark.COMBINATION_ONLY_IN_TRANO_SINGLE_ROUTE_PRICES]))).toEqual([
       "tarief",
       "fuel",
       "tolB",
       "tunnel",
+      "others",
       "ek",
     ]);
+  });
+
+  it("a line whose EK is the transport's total: only the EK, whatever was planned", () => {
+    expect(columnsOf({ ...row([]), onlyWritableColumns: ["ek"] })).toEqual(["ek"]);
   });
 
   it("marked yellow for another reason as well: the strictest mark still holds", () => {

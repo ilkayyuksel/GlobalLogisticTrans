@@ -53,6 +53,12 @@ export const DifferenceKind = {
   /** The amount is removed — only the Backload of an established GEEN COMBI. */
   REMOVE: "REMOVE",
   /**
+   * The amount goes DOWN to this system's figure: a component the line must
+   * carry exactly as this system holds it (`replacedColumns`, owner, 30
+   * November 2026). Written and shown in red, like a raise.
+   */
+  REPLACE: "REPLACE",
+  /**
    * The cell is rewritten so its amount STAYS what it shows: a Fuel formula
    * that would otherwise follow a raised Tarief past the figure it may hold.
    */
@@ -289,7 +295,7 @@ export function toStatus(differences: readonly InvoicePricingDifference[]): Invo
   const has = (...kinds: DifferenceKind[]) =>
     differences.some((difference) => kinds.includes(difference.kind));
 
-  if (has(DifferenceKind.RAISE, DifferenceKind.REMOVE)) {
+  if (has(DifferenceKind.RAISE, DifferenceKind.REMOVE, DifferenceKind.REPLACE)) {
     return InvoicePricingStatus.PRICING_CORRECTED;
   }
 

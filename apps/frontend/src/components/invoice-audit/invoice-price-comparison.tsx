@@ -74,6 +74,12 @@ function Outcome({ comparison }: { comparison: InvoicePriceComparison }) {
           {t("invoiceAudit.pricing.removed")}
         </span>
       );
+    case "REPLACE":
+      return (
+        <span className="font-medium text-danger" title={t("invoiceAudit.pricing.compare.replacedHint")}>
+          {t("invoiceAudit.pricing.compare.replaced")} {toMoney(comparison.writtenValue)}
+        </span>
+      );
     case "KEEP_AMOUNT":
       return (
         <span className="text-secondary">

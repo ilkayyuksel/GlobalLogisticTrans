@@ -168,17 +168,36 @@ describe("a Combination in Trano that the EUCON invoice does not mark", () => {
       expect(checked.result.rows[1].pricingStatus).toBe("MATCHED_NO_CHANGES");
     });
 
-    it("3/38. never lowers a higher Excel amount; its Fuel follows the higher Tarief", async () => {
-      const checked = await world.check(lines({ tarief: 200, fuel: 20, backload: 60, tolB: 15, tunnel: 9, others: 30 }));
+    /*
+     * Different days (owner, 30 November 2026): Tarief, Fuel, Toll and Tunnel
+     * are REPLACED by the Combination's — lower ones too; Backload and Others
+     * are still only raised.
+     */
+    it("11/13/15/16/18/20/38. replaces a higher Tarief, Fuel, Toll and Tunnel; keeps a higher Backload and Others", async () => {
+      const checked = await world.check(lines({ tarief: 250, fuel: 50, backload: 60, tolB: 35, tunnel: 12, others: 30 }));
 
-      // Tarief 200 kept; Fuel 15 % of 200; everything higher kept.
-      expect(pricesAt(checked, 2)).toEqual([200, 30, 60, 15, 9, 30, null]);
-      expect(isRed(checked.cell(2, COLUMN.tarief))).toBe(false);
+      // Tarief 180, Fuel 27 (15 % of 180), Toll 12, Tunnel 8 replaced; Backload 60 and Others 30 kept.
+      expect(pricesAt(checked, 2)).toEqual([180, 27, 60, 12, 8, 30, null]);
+      for (const column of [COLUMN.tarief, COLUMN.fuel, COLUMN.tolB, COLUMN.tunnel]) {
+        expect(isRed(checked.cell(2, column))).toBe(true);
+      }
+      expect(isRed(checked.cell(2, COLUMN.backload))).toBe(false);
       expect(comparisonsOf(checked, 0)).toMatchObject({
-        Tarief: ["200.00", "180.00", "INVOICE_HIGHER", null],
-        Fuel: ["20.00", "30.00", "RAISE", "30.00"],
+        Tarief: ["250.00", "180.00", "REPLACE", "180.00"],
+        Fuel: ["50.00", "27.00", "REPLACE", "27.00"],
+        Tol: ["35.00", "12.00", "REPLACE", "12.00"],
+        Tunnel: ["12.00", "8.00", "REPLACE", "8.00"],
         Backload: ["60.00", "50.00", "INVOICE_HIGHER", null],
+        Others: ["30.00", "25.00", "INVOICE_HIGHER", null],
       });
+      expect(checked.result.rows[0].pricingStatus).toBe("PRICING_CORRECTED");
+    });
+
+    it("a Fuel formula is rewritten to the Combination's percentage when the Tarief is replaced by a lower one", async () => {
+      const checked = await world.check(lines({ tarief: 250, fuel: "formula" }));
+
+      expect(checked.cell(2, COLUMN.tarief).value).toBe(180);
+      expect(checked.cell(2, COLUMN.fuel).value).toMatchObject({ formula: "15%*L2", result: 27 });
     });
 
     it("39. a Fuel formula is rewritten to the Combination's percentage when the Tarief is raised", async () => {
@@ -313,8 +332,8 @@ describe("a Combination in Trano that the EUCON invoice does not mark", () => {
     it("15-19/37. Tarief, Toll and Tunnel from the ordinary route — not the Combination — and Fuel on it", async () => {
       const checked = await world.check(lines(BETWEEN));
 
-      // Ordinary: Tarief 260, Fuel 15 % = 39, Toll 20, Tunnel 9.
-      expect(pricesAt(checked, 2)).toEqual([260, 39, null, 20, 9, 10, null]);
+      // Ordinary: Tarief 260, Fuel 15 % = 39, Toll 20, Tunnel 9; Others raised to the Trip's 25.
+      expect(pricesAt(checked, 2)).toEqual([260, 39, null, 20, 9, 25, null]);
       expect(comparisonsOf(checked, 0)).toMatchObject({
         Tarief: ["200.00", "260.00", "RAISE", "260.00"],
         Fuel: ["30.00", "39.00", "RAISE", "39.00"],
@@ -324,14 +343,15 @@ describe("a Combination in Trano that the EUCON invoice does not mark", () => {
       expect(pricesAt(checked, 3)).toEqual([250, 37.5, null, 18, 7, null, null]);
     });
 
-    it("16-18/38. raises only where the ordinary route is higher; a higher Excel amount stays", async () => {
+    it("24-26/28. replaces a higher Excel Tarief, Toll, Tunnel and Fuel by the ordinary route's", async () => {
       const checked = await world.check(lines({ tarief: 300, fuel: 45, tolB: 25, tunnel: 10 }));
 
-      expect(pricesAt(checked, 2)).toEqual([300, 45, null, 25, 10, null, null]);
+      expect(pricesAt(checked, 2)).toEqual([260, 39, null, 20, 9, 25, null]);
       expect(comparisonsOf(checked, 0)).toMatchObject({
-        Tarief: ["300.00", "260.00", "INVOICE_HIGHER", null],
-        Tol: ["25.00", "20.00", "INVOICE_HIGHER", null],
-        Tunnel: ["10.00", "9.00", "INVOICE_HIGHER", null],
+        Tarief: ["300.00", "260.00", "REPLACE", "260.00"],
+        Fuel: ["45.00", "39.00", "REPLACE", "39.00"],
+        Tol: ["25.00", "20.00", "REPLACE", "20.00"],
+        Tunnel: ["10.00", "9.00", "REPLACE", "9.00"],
       });
     });
 
@@ -344,20 +364,21 @@ describe("a Combination in Trano that the EUCON invoice does not mark", () => {
       expect(isRed(checked.cell(2, COLUMN.fuel))).toBe(true);
     });
 
-    it("19. a Fuel above the ordinary route's percentage is not lowered", async () => {
+    it("28. a Fuel above the ordinary route's percentage is replaced by it", async () => {
       const checked = await world.check(lines({ tarief: 260, fuel: 50, tolB: 20, tunnel: 9 }));
 
-      expect(shown(checked.cell(2, COLUMN.fuel).value)).toBe(50);
+      expect(shown(checked.cell(2, COLUMN.fuel).value)).toBe(39);
+      expect(isRed(checked.cell(2, COLUMN.fuel))).toBe(true);
     });
 
-    it("21/22. keeps Backload and Others exactly, though Trano's Combination charges more — shown, not applied", async () => {
+    it("32/34. keeps the Backload exactly; raises Others to the Trip's own", async () => {
       const checked = await world.check(lines(BETWEEN));
 
-      expect([checked.cell(2, COLUMN.backload).value, checked.cell(2, COLUMN.others).value]).toEqual([null, 10]);
-      expect(isRed(checked.cell(2, COLUMN.others))).toBe(false);
+      expect([checked.cell(2, COLUMN.backload).value, checked.cell(2, COLUMN.others).value]).toEqual([null, 25]);
+      expect(isRed(checked.cell(2, COLUMN.others))).toBe(true);
       expect(comparisonsOf(checked, 0)).toMatchObject({
         Backload: ["0.00", "50.00", "NOT_APPLIED", null],
-        Others: ["10.00", "25.00", "NOT_APPLIED", null],
+        Others: ["10.00", "25.00", "RAISE", "25.00"],
       });
     });
 
@@ -374,12 +395,15 @@ describe("a Combination in Trano that the EUCON invoice does not mark", () => {
       expect(checked.cell(2, COLUMN.ek).value).toBeNull();
     });
 
-    it("24. adds no WEL COMBI; the Trip's own facts as on any line", async () => {
+    it("35-38. adds nothing to the Remarks: no WEL COMBI, no Trano fact, no Custom Property", async () => {
       world.propertiesOf.set("out", ["Flat"]);
+      world.trips[0] = { ...world.trips[0], internalNotes: "klant belt vooraf" };
 
       const checked = await world.check(lines({ ...BETWEEN, remarks: "tar 869" }));
 
-      expect(checked.cell(2, COLUMN.remarks).value).toBe("tar 869,flat");
+      expect(checked.cell(2, COLUMN.remarks).value).toBe("tar 869");
+      expect(isRed(checked.cell(2, COLUMN.remarks))).toBe(false);
+      expect(checked.result.rows.map((row) => row.remarks)).toEqual([null, null]);
       expect(String(checked.cell(3, COLUMN.remarks).value)).not.toMatch(/COMBI/i);
     });
 
@@ -427,7 +451,7 @@ describe("a Combination in Trano that the EUCON invoice does not mark", () => {
         ["COMBINATION_ONLY_IN_TRANO"],
       ]);
       expect(checked.result.rows[1].combinationReviewReason).toBe("Voor deze rit bestaat geen eenduidige gewone route.");
-      expect(pricesAt(checked, 2)).toEqual([260, 39, null, 20, 9, 10, null]);
+      expect(pricesAt(checked, 2)).toEqual([260, 39, null, 20, 9, 25, null]);
       expect(pricesAt(checked, 3)).toEqual([250, 37.5, null, 18, 7, null, null]);
     });
   });
@@ -711,254 +735,270 @@ describe("a Combination in Trano spread over two invoice weeks", () => {
 });
 
 /*
- * ── PART 2: THE SAME DAY, WITH AN OPERATOR'S OVERRIDE (owner, November 2026) ─
- * A valid override is the Trip's effective price: it replaces the ordinary
- * route's figure for that component, and the Fuel follows the overridden
- * Tarief by the central rule.
+ * ── THE FINAL PRICE RULES (owner, 30 November 2026) ─────────────────────────
+ *
+ *   component  different planningDates        same planningDate
+ *   Tarief     Combination's, always replaced  ordinary route's, always replaced
+ *   Fuel       Combination's, always replaced  stored % of the ROUTE's Tarief, replaced
+ *   Toll       Combination's, always replaced  ordinary route's, always replaced
+ *   Tunnel     Combination's, always replaced  ordinary route's, always replaced
+ *   Backload   only raised                     never changed
+ *   Others     only raised                     only raised, the Trip's own
+ *   EK         existing EK/EC rules            only raised, the Trip's own
+ *   Remarks    WEL COMBI + Trano facts         nothing added
  */
-describe("a same-day Combination only in Trano, with overrides on the Trip", () => {
+
+/** An operator's override on one component, as the effective pricing reads it. */
+function override(componentCode: string, engineAmount: string, amount: string): EffectiveAmount {
+  return {
+    componentCode,
+    engineAmount: new Prisma.Decimal(engineAmount),
+    effectiveAmount: new Prisma.Decimal(amount),
+    correctableAmount: new Prisma.Decimal(amount),
+    source: PricingAmountSource.OVERRIDE,
+  };
+}
+
+const PRICE_COLUMN_OF: Record<string, number> = {
+  Tarief: COLUMN.tarief,
+  Fuel: COLUMN.fuel,
+  Backload: COLUMN.backload,
+  Tol: COLUMN.tolB,
+  Tunnel: COLUMN.tunnel,
+  Others: COLUMN.others,
+  EK: COLUMN.ek,
+};
+
+/** Every component the preview writes is the download's cell; every other cell holds the Excel's figure. */
+function expectPreviewIsDownload(checked: CheckedInvoice, rowIndex: number): void {
+  const row = checked.result.rows[rowIndex];
+
+  for (const each of row.comparisons) {
+    const cell = shown(checked.cell(row.rowNumber, PRICE_COLUMN_OF[each.component]).value);
+
+    expect(cell === null ? "0.00" : Number(cell).toFixed(2)).toBe(each.writtenValue ?? each.excelValue);
+  }
+}
+
+describe("a Combination only in Trano on DIFFERENT planning dates: the Combination's prices", () => {
   let world: InvoiceWorld;
 
-  /** An operator's override on one component, as the effective pricing reads it. */
-  function override(componentCode: string, engineAmount: string, amount: string): EffectiveAmount {
-    return {
-      componentCode,
-      engineAmount: new Prisma.Decimal(engineAmount),
-      effectiveAmount: new Prisma.Decimal(amount),
-      correctableAmount: new Prisma.Decimal(amount),
-      source: PricingAmountSource.OVERRIDE,
-    };
-  }
-
-  function overrideTarief(tarief: string, fuel: string): void {
-    world.amountsOf.set("out", { ...COMBINATION_OUT, tarief, brandstof: fuel });
-    world.componentsOf.set("out", [
-      override(EffectiveComponent.BASE_PRICE, COMBINATION_OUT.tarief, tarief),
-      ...engineLines(COMBINATION_OUT).filter((each) => each.componentCode !== EffectiveComponent.BASE_PRICE),
-    ]);
-  }
+  /** The owner's example: Combination Tarief 220, Fuel 44 (20 %), Toll 20, Tunnel 15. */
+  const COMBINATION = { tarief: "220", brandstof: "44", backload: "50", tol: "20", tunnel: "15", others: "25", ek: "0" };
 
   beforeEach(() => {
     world = invoiceWorld();
     world.trips.push(leg("out", "ANRDUB2810001", "EUCU1000001", TUESDAY, "DELIVERY"));
-    world.trips.push(leg("back", "ANRDUB2810002", "EUCU1000002", TUESDAY, "COLLECTION"));
-    world.amountsOf.set("out", COMBINATION_OUT);
+    world.trips.push(leg("back", "ANRDUB2810002", "EUCU1000002", WEDNESDAY, "COLLECTION"));
+    world.amountsOf.set("out", COMBINATION);
     world.amountsOf.set("back", COMBINATION_BACK);
-    world.componentsOf.set("out", engineLines(COMBINATION_OUT));
+    world.componentsOf.set("out", engineLines(COMBINATION));
     world.componentsOf.set("back", engineLines(COMBINATION_BACK));
-    world.fuelRateOf.set("out", "15");
+    world.fuelRateOf.set("out", "20");
     world.fuelRateOf.set("back", "15");
-    world.ordinaryRoutes.push(ORDINARY_OUT, ORDINARY_BACK);
   });
 
   const outLine = (amounts: Partial<InvoiceFixtureLine>) => [line("ANRDUB2810001", "EUCU1000001", TUESDAY, amounts)];
 
-  it("a Tarief override above the ordinary route: the override is applied, Fuel on it", async () => {
-    overrideTarief("300", "45");
+  it("the owner's table: Tarief, Fuel, Toll and Tunnel become the Combination's, lower and higher alike", async () => {
+    const checked = await world.check(outLine({ tarief: 250, fuel: 50, tolB: 35, tunnel: 12 }));
 
-    const checked = await world.check(outLine({ tarief: 280, fuel: 30, tolB: 20, tunnel: 9 }));
-
-    expect(checked.result.rows[0].marks).toEqual(["COMBINATION_ONLY_IN_TRANO_SINGLE_ROUTE_PRICES"]);
-    expect(pricesAt(checked, 2).slice(0, 2)).toEqual([300, 45]);
-    expect(comparisonsOf(checked, 0)).toMatchObject({ Tarief: ["280.00", "300.00", "RAISE", "300.00"] });
+    expect(checked.result.rows[0].marks).toEqual(["COMBINATION_ONLY_IN_TRANO_COMBINATION_PRICES"]);
+    expect(pricesAt(checked, 2).slice(0, 5)).toEqual([220, 44, 50, 20, 15]);
+    expect(comparisonsOf(checked, 0)).toMatchObject({
+      Tarief: ["250.00", "220.00", "REPLACE", "220.00"],
+      Fuel: ["50.00", "44.00", "REPLACE", "44.00"],
+      Tol: ["35.00", "20.00", "REPLACE", "20.00"],
+      Tunnel: ["12.00", "15.00", "RAISE", "15.00"],
+    });
+    expectPreviewIsDownload(checked, 0);
   });
 
-  it("a Tarief override below the ordinary route: the override, not the route's 260; a higher Excel stays", async () => {
-    overrideTarief("230", "34.50");
+  it("12/14. a lower Excel Tarief and Fuel are raised to the Combination's", async () => {
+    const checked = await world.check(outLine({ tarief: 200, fuel: 30 }));
 
-    const checked = await world.check(outLine({ tarief: 240, fuel: 30, tolB: 20, tunnel: 9 }));
+    expect(pricesAt(checked, 2).slice(0, 2)).toEqual([220, 44]);
+  });
 
-    expect(pricesAt(checked, 2).slice(0, 2)).toEqual([240, 36]);
+  it("17/19. a lower Backload and Others are raised", async () => {
+    const checked = await world.check(outLine({ tarief: 220, fuel: 44, backload: 40, others: 10 }));
+
+    expect([checked.cell(2, COLUMN.backload).value, checked.cell(2, COLUMN.others).value]).toEqual([50, 25]);
+  });
+
+  it("18/20. a higher Backload and Others are kept", async () => {
+    const checked = await world.check(outLine({ tarief: 220, fuel: 44, backload: 70, others: 40 }));
+
+    expect([checked.cell(2, COLUMN.backload).value, checked.cell(2, COLUMN.others).value]).toEqual([70, 40]);
     expect(comparisonsOf(checked, 0)).toMatchObject({
-      Tarief: ["240.00", "230.00", "INVOICE_HIGHER", null],
-      // Our 15 % of the Tarief the invoice keeps.
-      Fuel: ["30.00", "36.00", "RAISE", "36.00"],
+      Backload: ["70.00", "50.00", "INVOICE_HIGHER", null],
+      Others: ["40.00", "25.00", "INVOICE_HIGHER", null],
     });
   });
 
-  it("a Toll override is the Toll; the Tunnel still comes from the ordinary route", async () => {
-    world.amountsOf.set("out", { ...COMBINATION_OUT, tol: "35" });
-    world.componentsOf.set("out", [...engineLines(COMBINATION_OUT), override(EffectiveComponent.TOLL, "12", "35")]);
+  it("the same figures: nothing written", async () => {
+    const checked = await world.check(outLine({ tarief: 220, fuel: 44, backload: 50, tolB: 20, tunnel: 15, others: 25 }));
 
-    const checked = await world.check(outLine({ tarief: 260, fuel: 39, tolB: 20, tunnel: 5 }));
-
-    expect(comparisonsOf(checked, 0)).toMatchObject({
-      Tol: ["20.00", "35.00", "RAISE", "35.00"],
-      Tunnel: ["5.00", "9.00", "RAISE", "9.00"],
-    });
-    expect(pricesAt(checked, 2)).toEqual([260, 39, null, 35, 9, null, null]);
+    expect(checked.result.summary).toMatchObject({ correctedCells: 0 });
   });
 
-  it("Backload and Others stay as the invoice states them, override or not", async () => {
-    overrideTarief("300", "45");
+  it("21/22. WEL COMBI and the Trip's own facts, once — also when checked again", async () => {
+    world.propertiesOf.set("out", ["Flat"]);
 
-    const checked = await world.check(outLine({ tarief: 280, fuel: 30, backload: 10, others: 5 }));
+    const first = await world.check(outLine({ tarief: 250, fuel: 50, remarks: "tar 869" }));
+    const second = await world.checkFile(first.written);
 
-    expect([checked.cell(2, COLUMN.backload).value, checked.cell(2, COLUMN.others).value]).toEqual([10, 5]);
+    expect(first.cell(2, COLUMN.remarks).value).toBe("tar 869,flat,WEL COMBI");
+    expect(second.cell(2, COLUMN.remarks).value).toBe("tar 869,flat,WEL COMBI");
+    expect(second.result.summary).toMatchObject({ correctedCells: 0 });
   });
 
-  it("changes no Trip, snapshot or override in Trano", async () => {
-    overrideTarief("300", "45");
+  it("47. changes nothing in Trano", async () => {
     const before = storedState(world);
 
-    await world.check(outLine({ tarief: 280, fuel: 30 }));
+    await world.check(outLine({ tarief: 250, fuel: 50 }));
 
     expect(storedState(world)).toBe(before);
   });
 });
 
-/*
- * ── THE OWNER'S TABLE: AN OVERRIDE NEVER LOWERS THE EXCEL (owner, 30 Nov 2026) ─
- * Same planning date, ordinary route Tarief 200. The applicable Trano price is
- * the route's — or the Trip's valid override — and it is written ONLY when it
- * is higher than what the Excel states; never lower. Fuel: our stored 15 % of
- * the Tarief the line ends with, by the central rule.
- */
-describe("a same-day Combination only in Trano: the applicable Trano price against the Excel", () => {
+describe("a Combination only in Trano on the SAME planning date: the ordinary route's prices", () => {
   let world: InvoiceWorld;
 
-  function override(componentCode: string, engineAmount: string, amount: string): EffectiveAmount {
-    return {
-      componentCode,
-      engineAmount: new Prisma.Decimal(engineAmount),
-      effectiveAmount: new Prisma.Decimal(amount),
-      correctableAmount: new Prisma.Decimal(amount),
-      source: PricingAmountSource.OVERRIDE,
-    };
-  }
+  /** The Trip's stored Combination price: Tarief 180 — NOT the basis for anything here. */
+  const STORED = { tarief: "180", brandstof: "27", backload: "50", tol: "12", tunnel: "8", others: "25", ek: "40" };
+  /** The owner's example: the ordinary route's Tarief 200, Toll 18, Tunnel 6. */
+  const ROUTE = { id: "route-out", departure: "Quay 869", destination: "GENT", basePrice: "200", toll: "18", tunnel: "6" };
 
   beforeEach(() => {
     world = invoiceWorld();
     world.trips.push(leg("out", "ANRDUB2810001", "EUCU1000001", TUESDAY, "DELIVERY"));
     world.trips.push(leg("back", "ANRDUB2810002", "EUCU1000002", TUESDAY, "COLLECTION"));
-    world.amountsOf.set("out", COMBINATION_OUT);
+    world.amountsOf.set("out", STORED);
     world.amountsOf.set("back", COMBINATION_BACK);
-    world.componentsOf.set("out", engineLines(COMBINATION_OUT));
+    world.componentsOf.set("out", engineLines(STORED));
     world.componentsOf.set("back", engineLines(COMBINATION_BACK));
     world.fuelRateOf.set("out", "15");
     world.fuelRateOf.set("back", "15");
-    // The ordinary route of `out` at Tarief 200, as in the owner's table.
-    world.ordinaryRoutes.push({ ...ORDINARY_OUT, basePrice: "200" }, ORDINARY_BACK);
+    world.ordinaryRoutes.push(ROUTE, ORDINARY_BACK);
   });
 
-  function overrideTarief(tarief: string): void {
-    world.amountsOf.set("out", { ...COMBINATION_OUT, tarief, brandstof: new Prisma.Decimal(tarief).times("0.15").toFixed(2) });
-    world.componentsOf.set("out", [
-      override(EffectiveComponent.BASE_PRICE, COMBINATION_OUT.tarief, tarief),
-      ...engineLines(COMBINATION_OUT).filter((each) => each.componentCode !== EffectiveComponent.BASE_PRICE),
-    ]);
-  }
+  const outLine = (amounts: Partial<InvoiceFixtureLine>) => [line("ANRDUB2810001", "EUCU1000001", TUESDAY, amounts)];
 
-  it.each([
-    // Excel, override, the Tarief the file ends with, Tarief outcome, Fuel the file ends with
-    ["1. route higher than the Excel: raised", 180, null, 200, "RAISE", 30],
-    ["2. route lower than the Excel: kept", 220, null, 220, "INVOICE_HIGHER", 33],
-    ["3. override above the route and above the Excel: raised to the override", 180, "230", 230, "RAISE", 34.5],
-    ["4. override above the route, the Excel higher still: kept", 240, "230", 240, "INVOICE_HIGHER", 36],
-    ["6. route equal to the Excel: no change", 200, null, 200, "UNCHANGED", 30],
-    ["5. override below the route and the Excel: no lowering", 200, "180", 200, "INVOICE_HIGHER", 30],
-  ] as const)("%s", async (_name, excelTarief, overriddenTo, fileTarief, outcome, fileFuel) => {
-    if (overriddenTo !== null) {
-      overrideTarief(overriddenTo);
-    }
+  it("the owner's example: Tarief 200; Fuel 15 % of 200 = 30 replaces 40", async () => {
+    const checked = await world.check(outLine({ tarief: 250, fuel: 40, tolB: 30, tunnel: 10 }));
 
-    // Fuel stated as 0: whatever it becomes is our 15 % of the line's final Tarief.
-    const checked = await world.check([line("ANRDUB2810001", "EUCU1000001", TUESDAY, { tarief: excelTarief, fuel: 0, tolB: 20, tunnel: 9 })]);
-    const tarief = checked.result.rows[0].comparisons.find((each) => each.component === "Tarief")!;
-    const fuel = checked.result.rows[0].comparisons.find((each) => each.component === "Fuel")!;
-
-    // The decision…
     expect(checked.result.rows[0].marks).toEqual(["COMBINATION_ONLY_IN_TRANO_SINGLE_ROUTE_PRICES"]);
-    expect(tarief.outcome).toBe(outcome);
-    expect(tarief.tranoValue).toBe((overriddenTo === null ? new Prisma.Decimal(200) : new Prisma.Decimal(overriddenTo)).toFixed(2));
-    expect(tarief.writtenValue).toBe(outcome === "RAISE" ? new Prisma.Decimal(fileTarief).toFixed(2) : null);
-    expect(fuel).toMatchObject({ outcome: "RAISE", writtenValue: new Prisma.Decimal(fileFuel).toFixed(2) });
-    // …and the file: never below what the Excel stated.
-    expect(shown(checked.cell(2, COLUMN.tarief).value)).toBe(fileTarief);
-    expect(shown(checked.cell(2, COLUMN.fuel).value)).toBe(fileFuel);
-    expect(Number(shown(checked.cell(2, COLUMN.tarief).value))).toBeGreaterThanOrEqual(excelTarief);
-    expect(isRed(checked.cell(2, COLUMN.tarief))).toBe(outcome === "RAISE");
+    expect(pricesAt(checked, 2).slice(0, 5)).toEqual([200, 30, null, 18, 6]);
+    expect(comparisonsOf(checked, 0)).toMatchObject({
+      Tarief: ["250.00", "200.00", "REPLACE", "200.00"],
+      Fuel: ["40.00", "30.00", "REPLACE", "30.00"],
+      Tol: ["30.00", "18.00", "REPLACE", "18.00"],
+      Tunnel: ["10.00", "6.00", "REPLACE", "6.00"],
+    });
+    expectPreviewIsDownload(checked, 0);
   });
 
-  it("6b. an override equal to the Excel: no change to the Tarief", async () => {
-    overrideTarief("230");
-
-    const checked = await world.check([line("ANRDUB2810001", "EUCU1000001", TUESDAY, { tarief: 230, fuel: 34.5, tolB: 20, tunnel: 9 })]);
-
-    expect(checked.result.rows[0].comparisons.find((each) => each.component === "Tarief")).toMatchObject({ outcome: "UNCHANGED", writtenValue: null });
-    expect(checked.cell(2, COLUMN.tarief).value).toBe(230);
-    expect(isRed(checked.cell(2, COLUMN.tarief))).toBe(false);
-    expect(checked.result.summary).toMatchObject({ correctedCells: 0 });
-  });
-
-  it("a Toll or Tunnel override below the Excel never lowers it", async () => {
-    world.amountsOf.set("out", { ...COMBINATION_OUT, tol: "5", tunnel: "2" });
+  it("29. the route's Tarief is the Fuel basis — not the Trip's stored Tarief, not an override on it", async () => {
+    world.amountsOf.set("out", { ...STORED, tarief: "230", brandstof: "34.50" });
     world.componentsOf.set("out", [
-      ...engineLines(COMBINATION_OUT),
-      override(EffectiveComponent.TOLL, "12", "5"),
+      override(EffectiveComponent.BASE_PRICE, STORED.tarief, "230"),
+      ...engineLines(STORED).filter((each) => each.componentCode !== EffectiveComponent.BASE_PRICE),
+    ]);
+
+    const checked = await world.check(outLine({ tarief: 230, fuel: 34.5, tolB: 18, tunnel: 6 }));
+
+    expect(pricesAt(checked, 2).slice(0, 2)).toEqual([200, 30]);
+    expect(comparisonsOf(checked, 0)).toMatchObject({
+      Tarief: ["230.00", "200.00", "REPLACE", "200.00"],
+      Fuel: ["34.50", "30.00", "REPLACE", "30.00"],
+    });
+  });
+
+  it("an override on Toll or Tunnel does not replace the ordinary route's", async () => {
+    world.amountsOf.set("out", { ...STORED, tol: "35", tunnel: "2" });
+    world.componentsOf.set("out", [
+      ...engineLines(STORED),
+      override(EffectiveComponent.TOLL, "12", "35"),
       override(EffectiveComponent.TUNNEL, "8", "2"),
     ]);
 
-    const checked = await world.check([line("ANRDUB2810001", "EUCU1000001", TUESDAY, { tarief: 200, fuel: 30, tolB: 20, tunnel: 9 })]);
+    const checked = await world.check(outLine({ tarief: 200, fuel: 30, tolB: 35, tunnel: 2 }));
 
-    expect([checked.cell(2, COLUMN.tolB).value, checked.cell(2, COLUMN.tunnel).value]).toEqual([20, 9]);
-    expect(comparisonsOf(checked, 0)).toMatchObject({
-      Tol: ["20.00", "5.00", "INVOICE_HIGHER", null],
-      Tunnel: ["9.00", "2.00", "INVOICE_HIGHER", null],
-    });
+    expect(pricesAt(checked, 2).slice(3, 5)).toEqual([18, 6]);
   });
 
-  it("8. Fuel is checked though the Tarief is not changed — on the override's Tarief", async () => {
-    overrideTarief("230");
+  it("a lower Excel Tarief, Fuel, Toll and Tunnel are raised to the route's", async () => {
+    const checked = await world.check(outLine({ tarief: 150, fuel: 10, tolB: 5, tunnel: 1 }));
 
-    const checked = await world.check([line("ANRDUB2810001", "EUCU1000001", TUESDAY, { tarief: 230, fuel: 20, tolB: 20, tunnel: 9 })]);
-
-    expect(checked.cell(2, COLUMN.tarief).value).toBe(230);
-    expect(shown(checked.cell(2, COLUMN.fuel).value)).toBe(34.5);
+    expect(pricesAt(checked, 2).slice(0, 5)).toEqual([200, 30, null, 18, 6]);
   });
 
-  it("9/10. Backload and Others stay exactly as stated, though Trano's are higher", async () => {
-    overrideTarief("230");
+  it("30. EK lower in the Excel: raised to the Trip's own", async () => {
+    const checked = await world.check(outLine({ tarief: 200, fuel: 30, tolB: 18, tunnel: 6, ek: 30 }));
 
-    const checked = await world.check([line("ANRDUB2810001", "EUCU1000001", TUESDAY, { tarief: 180, fuel: 0, backload: 5, others: 1 })]);
-
-    expect([checked.cell(2, COLUMN.backload).value, checked.cell(2, COLUMN.others).value]).toEqual([5, 1]);
-    expect(comparisonsOf(checked, 0)).toMatchObject({
-      Backload: ["5.00", "50.00", "NOT_APPLIED", null],
-      Others: ["1.00", "25.00", "NOT_APPLIED", null],
-    });
+    expect(checked.cell(2, COLUMN.ek).value).toBe(40);
+    expect(comparisonsOf(checked, 0)).toMatchObject({ EK: ["30.00", "40.00", "RAISE", "40.00"] });
   });
 
-  it("11. the snapshot and its override stay exactly as stored", async () => {
-    overrideTarief("230");
+  it("31. EK higher in the Excel: kept", async () => {
+    const checked = await world.check(outLine({ tarief: 200, fuel: 30, tolB: 18, tunnel: 6, ek: 55 }));
+
+    expect(checked.cell(2, COLUMN.ek).value).toBe(55);
+    expect(comparisonsOf(checked, 0)).toMatchObject({ EK: ["55.00", "40.00", "INVOICE_HIGHER", null] });
+  });
+
+  it("32/33. Others raised to the Trip's own when lower, kept when higher", async () => {
+    const lower = await world.check(outLine({ tarief: 200, fuel: 30, others: 10 }));
+    const higher = await world.check(outLine({ tarief: 200, fuel: 30, others: 40 }));
+
+    expect(lower.cell(2, COLUMN.others).value).toBe(25);
+    expect(higher.cell(2, COLUMN.others).value).toBe(40);
+  });
+
+  it("34. the Backload stays exactly, lower or higher, empty or not", async () => {
+    const empty = await world.check(outLine({ tarief: 200, fuel: 30 }));
+    const lower = await world.check(outLine({ tarief: 200, fuel: 30, backload: 20 }));
+    const higher = await world.check(outLine({ tarief: 200, fuel: 30, backload: 90 }));
+
+    expect([empty, lower, higher].map((checked) => checked.cell(2, COLUMN.backload).value)).toEqual([null, 20, 90]);
+    expect(comparisonsOf(lower, 0)).toMatchObject({ Backload: ["20.00", "50.00", "NOT_APPLIED", null] });
+  });
+
+  it("35-38. the Remarks exactly as received: no WEL COMBI, no Trano fact, no Custom Property — Others still raised", async () => {
+    world.propertiesOf.set("out", ["Flat", "Stop"]);
+    world.trips[0] = { ...world.trips[0], internalNotes: "klant belt vooraf" };
+
+    const checked = await world.check(outLine({ tarief: 200, fuel: 30, others: 10, remarks: "tar 869 , Kaai" }));
+
+    expect(checked.cell(2, COLUMN.remarks).value).toBe("tar 869 , Kaai");
+    expect(checked.result.rows[0].remarks).toBeNull();
+    expect(checked.cell(2, COLUMN.others).value).toBe(25);
+  });
+
+  it("41. a Fuel formula becomes the route's percentage on the route's Tarief", async () => {
+    // The customer's 10%*L2 on 400 shows 40; on the route's 200 it must show 30.
+    const checked = await world.check(outLine({ tarief: 400, fuel: "formula", tolB: 18, tunnel: 6 }));
+
+    expect(checked.cell(2, COLUMN.tarief).value).toBe(200);
+    expect(checked.cell(2, COLUMN.fuel).value).toMatchObject({ formula: "15%*L2", result: 30 });
+  });
+
+  it("42. checked again: nothing changes a second time", async () => {
+    const first = await world.check(outLine({ tarief: 250, fuel: 40, tolB: 30, tunnel: 10, others: 10, ek: 30 }));
+    const second = await world.checkFile(first.written);
+
+    expect(pricesAt(second, 2)).toEqual(pricesAt(first, 2));
+    expect(second.result.summary).toMatchObject({ correctedCells: 0 });
+    expect(second.cell(2, COLUMN.remarks).value).toBe(first.cell(2, COLUMN.remarks).value);
+  });
+
+  it("47. changes nothing in Trano: no Trip, snapshot, override or route", async () => {
+    world.componentsOf.set("out", [...engineLines(STORED), override(EffectiveComponent.TOLL, "12", "35")]);
     const before = storedState(world);
 
-    await world.check([line("ANRDUB2810001", "EUCU1000001", TUESDAY, { tarief: 180, fuel: 0 })]);
+    await world.check(outLine({ tarief: 250, fuel: 40 }));
 
     expect(storedState(world)).toBe(before);
-  });
-
-  it("12. the preview's write decisions are exactly the cells of the download", async () => {
-    overrideTarief("230");
-
-    const checked = await world.check([line("ANRDUB2810001", "EUCU1000001", TUESDAY, { tarief: 180, fuel: 0, tolB: 25, tunnel: 1, backload: 5, others: 1 })]);
-    const columnOf: Record<string, number> = {
-      Tarief: COLUMN.tarief,
-      Fuel: COLUMN.fuel,
-      Backload: COLUMN.backload,
-      Tol: COLUMN.tolB,
-      Tunnel: COLUMN.tunnel,
-      Others: COLUMN.others,
-      EK: COLUMN.ek,
-    };
-
-    for (const each of checked.result.rows[0].comparisons) {
-      const cell = shown(checked.cell(2, columnOf[each.component]).value);
-
-      expect(cell === null ? "0.00" : Number(cell).toFixed(2)).toBe(each.writtenValue ?? each.excelValue);
-    }
-    expect(checked.result.summary.correctedCells).toBe(
-      checked.result.rows[0].comparisons.filter((each) => each.writtenValue !== null).length,
-    );
   });
 });

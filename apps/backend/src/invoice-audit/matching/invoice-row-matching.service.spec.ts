@@ -477,11 +477,22 @@ describe("InvoiceRowMatchingService — both dates and a misprinted container", 
       expect(match.trip?.id).toBe("trip-a");
     });
 
-    it("still reports two CLOSED Trips holding the container as AMBIGUOUS", async () => {
+    /*
+     * Both hold the container; trip-a is PLANNED on the line's date, trip-b only
+     * ordered for it. The current planning date outranks the container (owner,
+     * 30 November 2026): trip-a, nothing to correct.
+     */
+    it("chooses the Trip holding the container that is PLANNED on the line's date over one only ordered for it", async () => {
       const match = await matchOne({}, [
         replanned(),
         replanned({ id: "trip-b", planningDate: ORDERED, originalPlanningDate: PLANNED }),
       ]);
+
+      expect(match).toMatchObject({ status: "MATCHED", trip: { id: "trip-a" }, containerCorrection: null, dateCorrection: null });
+    });
+
+    it("still reports two CLOSED Trips planned on the line's date holding the container as AMBIGUOUS", async () => {
+      const match = await matchOne({}, [replanned(), replanned({ id: "trip-b" })]);
 
       expect(match).toMatchObject({ status: "AMBIGUOUS", trip: null });
       expect(match.candidates).toHaveLength(2);
@@ -531,10 +542,11 @@ describe("InvoiceRowMatchingService — both dates and a misprinted container", 
     });
 
     /**
-     * G — two Trips, one through each date. Over BOTH dates together they are
-     * two candidates, so nothing is chosen and nothing is corrected.
+     * G — two Trips under the line's booking, one PLANNED on its date and one
+     * only ordered for it: the planned one is the line's (owner, 30 November
+     * 2026), and its container is written over the line's.
      */
-    it("reports two Trips across the two dates as AMBIGUOUS, correcting nothing", async () => {
+    it("chooses the Trip planned on the line's date over one only ordered for it", async () => {
       const match = await matchOne(WRONG, [
         replanned({ containerNumber: "EUCU1111111" }),
         replanned({
@@ -543,6 +555,21 @@ describe("InvoiceRowMatchingService — both dates and a misprinted container", 
           planningDate: new Date("2026-10-05T00:00:00.000Z"),
           originalPlanningDate: PLANNED,
         }),
+      ]);
+
+      expect(match).toMatchObject({
+        status: "MATCHED",
+        trip: { id: "trip-a" },
+        containerCorrection: { tripContainerNumber: "EUCU1111111" },
+        dateCorrection: null,
+      });
+    });
+
+    /** Two Trips both PLANNED on the line's date and booking: nothing is chosen. */
+    it("reports two Trips planned on the same date as AMBIGUOUS, correcting nothing", async () => {
+      const match = await matchOne(WRONG, [
+        replanned({ containerNumber: "EUCU1111111" }),
+        replanned({ id: "trip-b", containerNumber: "EUCU2222222" }),
       ]);
 
       expect(match).toMatchObject({

@@ -60,7 +60,7 @@ const WRITABLE_STATUSES: readonly InvoicePricingStatus[] = [
 ];
 
 /** The changes that are shown in red. */
-const VISIBLE_CHANGES: readonly DifferenceKind[] = [DifferenceKind.RAISE, DifferenceKind.REMOVE];
+const VISIBLE_CHANGES: readonly DifferenceKind[] = [DifferenceKind.RAISE, DifferenceKind.REMOVE, DifferenceKind.REPLACE];
 
 export function isWritable(outcome: InvoiceRowPricing): boolean {
   // Never an amount on a Combination only in Trano whose pair was not settled,
@@ -80,11 +80,11 @@ export function isWritable(outcome: InvoiceRowPricing): boolean {
 
 /**
  * The columns a mark forbids, whatever the comparison planned: a Combination
- * only in Trano priced on its ordinary route keeps its Backload and Others as
- * the invoice states them (owner, November 2026).
+ * only in Trano priced on its ordinary route keeps its Backload as the invoice
+ * states it (owner, 30 November 2026; its Others may be raised).
  */
 const COLUMNS_KEPT_BY_MARK: Partial<Record<InvoiceLineMark, readonly InvoiceColumn[]>> = {
-  [InvoiceLineMark.COMBINATION_ONLY_IN_TRANO_SINGLE_ROUTE_PRICES]: ["backload", "others"],
+  [InvoiceLineMark.COMBINATION_ONLY_IN_TRANO_SINGLE_ROUTE_PRICES]: ["backload"],
 };
 
 /**
