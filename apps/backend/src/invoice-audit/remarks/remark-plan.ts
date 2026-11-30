@@ -33,7 +33,7 @@ export interface RemarkChange {
 }
 
 /** The facts of a Trip, apart from its Combination, which the match decides. */
-export type TripRemarkFacts = Omit<RemarkFacts, "geenCombi">;
+export type TripRemarkFacts = Omit<RemarkFacts, "geenCombi" | "welCombi">;
 
 /** Pricing outcomes on which a Trip's own facts may be written. */
 const RELIABLE_PRICING: readonly InvoicePricingStatus[] = [
@@ -57,8 +57,10 @@ const RELIABLE_PRICING: readonly InvoicePricingStatus[] = [
  * depends only on the pair, which was itself established from two reliably
  * matched Trips, so it is written even on a line marked for its price.
  *
- * ── A COMBINATION ONLY THIS SYSTEM KNOWS: NOTHING ADDED ─────────────────────
- * A line marked `COMBINATION_ONLY_IN_TRANO` keeps its Remarks as received.
+ * ── A COMBINATION ONLY THIS SYSTEM KNOWS (owner, November 2026) ─────────────
+ * Its pair not settled (`COMBINATION_ONLY_IN_TRANO`): the Remarks stay exactly
+ * as received. Settled, the Trip's facts are completed as on any line; on
+ * different days, where its Combination prices were applied, `WEL COMBI` too.
  *
  * Running it twice changes nothing the second time: everything it added is then
  * stated.
@@ -99,9 +101,9 @@ function planRow(
   }
 
   /*
-   * A Combination only this system knows (situation B): the customer's Remarks
-   * stay exactly as received — none of the Trip's facts, no note, no
-   * Combination remark (owner, November 2026). Its prices are still compared.
+   * A Combination only this system knows whose pair was not settled: the
+   * customer's Remarks stay exactly as received — none of the Trip's facts, no
+   * note, no Combination remark (owner, November 2026).
    */
   if (outcome?.marks?.includes(InvoiceLineMark.COMBINATION_ONLY_IN_TRANO) ?? false) {
     return null;
@@ -115,6 +117,7 @@ function planRow(
     ccNumbers: reliable ? (facts?.ccNumbers ?? []) : [],
     waiting: reliable ? (facts?.waiting ?? null) : null,
     geenCombi,
+    welCombi: outcome?.marks?.includes(InvoiceLineMark.COMBINATION_ONLY_IN_TRANO_COMBINATION_PRICES) ?? false,
     // A note is not about the price: it belongs on the Trip's line whatever its price.
     extraNotes: facts?.extraNotes ?? null,
   });

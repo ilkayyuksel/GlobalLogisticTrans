@@ -5,7 +5,7 @@ import {
   type CellWrite,
   type InvoiceRowPricing,
 } from "../pricing/invoice-reconciliation";
-import { isShownRed, isWritable } from "./amount-cell-writer";
+import { isShownRed, plannedWrites } from "./amount-cell-writer";
 import type { FuelHeaderChange } from "./fuel-header";
 import { toColumnLetter } from "./invoice-columns";
 import type { InvoiceSheet } from "./invoice-sheet";
@@ -144,15 +144,11 @@ function planAmounts(input: ChangePlanInput, plan: PlanCell): void {
   for (const row of input.sheet.rows) {
     const outcome = input.pricing.get(row.rowNumber);
 
-    if (!outcome || !isWritable(outcome)) {
+    if (!outcome) {
       continue;
     }
 
-    for (const difference of outcome.differences) {
-      if (difference.write === null || difference.correctionRowNumber === null || !difference.column) {
-        continue;
-      }
-
+    for (const difference of plannedWrites(outcome)) {
       plan(input.sheet.columns[difference.column], difference.correctionRowNumber, {
         reason: `${difference.component} ${CHANGE_WORDS[difference.kind] ?? difference.kind}`,
         content: { kind: "WRITE", write: difference.write },

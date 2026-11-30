@@ -48,7 +48,7 @@ export const PRICING_COMPONENT_CATALOG: readonly PricingComponentDefinition[] = 
     code: "BASE_PRICE",
     name: "Base Price",
     description:
-      "Base transport price determined by the active pricing strategy (route-based or distance-based).",
+      "Base transport price: the price of the configured route the Trip was matched to — an ordinary route, or its leg of a Combination.",
   },
   {
     code: "COMBINATION",

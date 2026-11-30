@@ -100,20 +100,26 @@ Only a manual **Reprocess Pricing** recalculates using the latest Settings.
 
 ---
 
-# Pricing Strategy
+# Pricing Method: route-based only (owner, November 2026)
 
-The application should support multiple pricing strategies.
+Trano prices on configured routes, and only on configured routes:
 
-The active strategy is configured in Settings.
+- an ordinary Trip on its ordinary route configuration;
+- a grouped Trip on its leg of a Combination route configuration.
 
-Supported strategies include:
+Distance-based pricing is retired. There is no strategy to choose: nothing
+reads `PRICING.PRICING_STRATEGY` or `PRICING.DISTANCE_RATE_PER_KM` any more,
+the pricing catalog no longer offers them, the Settings API refuses to create
+or change them (409), and the migration `20261130120000_distance_pricing_retired`
+made existing rows inactive — kept as history, never deleted.
 
-- Route-based pricing
-- Distance-based pricing
+A Trip whose route matches no configuration is priced with route components of
+zero and a warning, as before (`route_pricing_id` NULL). It is never priced on
+its kilometres or any other estimate. `trip.distance_km` is still recorded, for
+information only.
 
-Only one pricing strategy is active at a time.
-
-Additional strategies may be introduced in future versions.
+Historical snapshots are not recalculated by this change; only new
+calculations and explicit recalculations follow it.
 
 ---
 
@@ -136,20 +142,6 @@ Configured Base Price
 The actual prices are stored in the database.
 
 They are not hardcoded.
-
----
-
-# Distance-Based Pricing
-
-The base transport price is calculated using:
-
-Distance
-
-×
-
-Configured Price per Distance Unit
-
-The calculation method is configurable.
 
 ---
 
@@ -185,7 +177,7 @@ The Pricing Engine must always follow this sequence.
 
 Every Trip begins with exactly one Base Price.
 
-The Base Price is determined using the active Pricing Strategy.
+The Base Price is the price of the route configuration matched for the Trip.
 
 The Base Price forms the foundation of the pricing calculation.
 
@@ -817,9 +809,8 @@ manual assignment — see "Automatic and manual properties" below.
 The amount comes from the RouteCost configured for the Trip's route and that
 Pricing Component.
 
-The route is the Trip's Terminal and Destination City, resolved the same way
-whichever Pricing Strategy is active. A route-dependent cost is incurred
-regardless of how the base price was calculated.
+The route is the Trip's Terminal and Destination City. Its Base Price, Toll
+and Tunnel all come from the one route configuration matched for the Trip.
 
 # Automatic and manual properties
 
@@ -1156,7 +1147,6 @@ The following values are configurable through Settings.
 
 Examples include:
 
-- Pricing Strategy
 - Fuel Percentage
 - Waiting Time Free Period
 - Waiting Time Billing Interval
@@ -1165,7 +1155,6 @@ Examples include:
 - Over ST Surcharge (the leg on the later day)
 - Route Prices
 - Route Costs (Toll, Tunnel)
-- Distance Rate
 - Custom Property Prices
 - Pricing Rule Version
 

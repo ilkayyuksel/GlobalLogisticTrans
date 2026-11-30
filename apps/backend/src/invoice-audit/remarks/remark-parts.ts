@@ -19,6 +19,8 @@ export const RemarkKind = {
   /** The waiting window: `wachtuur 7:30 tot 11:30`. */
   WAITING: "WAITING",
   GEEN_COMBI: "GEEN_COMBI",
+  /** A Combination only in Trano, priced as one on the invoice: `WEL COMBI`. */
+  WEL_COMBI: "WEL_COMBI",
   /** The Trip's Extra notities, as an operator wrote them: `LAAD REF KLOPT NIET`. */
   NOTE: "NOTE",
 } as const;
@@ -57,6 +59,7 @@ export function toRemarkParts(remarks: string): string[] {
  *   wachtuur     any part containing the word — `wachtuur kaai 10:00 tot 11:00`
  *                is the customer's own spelling of a waiting time
  *   GEEN COMBI   exactly those words, any case
+ *   WEL COMBI    exactly those words, any case
  *   a note       the whole note, anywhere in the Remarks, any case — it may
  *                hold commas of its own, so it is not looked for as one part
  */
@@ -75,6 +78,7 @@ export function isStated(
     case RemarkKind.WAITING:
       return stated.some((text) => /wachtuur/i.test(text));
     case RemarkKind.GEEN_COMBI:
+    case RemarkKind.WEL_COMBI:
       return stated.some((text) => text.toUpperCase() === part.text);
     case RemarkKind.NOTE:
       return toComparableNote(stated.join(SEPARATOR)).includes(toComparableNote(part.text));

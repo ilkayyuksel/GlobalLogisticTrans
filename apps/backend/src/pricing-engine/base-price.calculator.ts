@@ -13,7 +13,6 @@ import {
   PricingLine,
 } from "./pricing-line";
 import { overStLine, overStSurchargeLine } from "./combination-over-st";
-import { PricingStrategy } from "./pricing-settings";
 
 /** pricing_rules.md numbers the Base Route Price first in the sequence. */
 export const BASE_PRICE_CALCULATION_ORDER = 1;
@@ -21,10 +20,10 @@ export const BASE_PRICE_CALCULATION_ORDER = 1;
 /**
  * Commercial rounding, applied once per line.
  *
- * A distance-based base price multiplies two two-decimal values and can carry
- * four decimals, while `trip_pricing_item.amount` is NUMERIC(12,2). Rounding
- * here rather than leaving it to the database keeps the amount the Engine
- * produced identical to the amount that gets stored.
+ * A configured route price is stored with two decimals already, and
+ * `trip_pricing_item.amount` is NUMERIC(12,2). Rounding here rather than
+ * leaving it to the database keeps the amount the Engine produced identical to
+ * the amount that gets stored, whatever the configuration holds.
  *
  * Half-up is the convention an invoice reader expects; no source document
  * specifies a rule, so this is a decision rather than a transcription.
@@ -34,10 +33,10 @@ const MONEY_ROUNDING = Prisma.Decimal.ROUND_HALF_UP;
 /**
  * Calculates the Base Price — step 1 of the pricing sequence.
  *
- * Every Trip begins with exactly one Base Price, and the active Pricing
- * Strategy decides how it is derived. Both strategies are implemented here
- * because they are two ways of answering one question; a Trip is priced by
- * exactly one of them.
+ * Every Trip begins with exactly one Base Price: the price of the configured
+ * route matched for it — an ordinary route, or its leg of a Combination.
+ * Route-based pricing is the only pricing (owner, November 2026); there is no
+ * distance-based price and no fallback to one.
  *
  * The calculator is pure: it reads the validated context and returns a line.
  * It performs no lookup, no validation and no write — the context is already
@@ -57,13 +56,10 @@ export class BasePriceCalculator implements PricingCalculationStep {
   calculate(context: PricingCalculationContext): PricingLine[] {
     this.logger.log("Base price calculation started", {
       tripId: context.tripId,
-      strategy: context.baseSource.strategy,
+      routePricingId: context.baseSource.routePricingId,
     });
 
-    const line =
-      context.baseSource.strategy === PricingStrategy.ROUTE_BASED
-        ? this.fromConfiguredRoute(context.baseSource, context.route)
-        : this.fromDistance(context.baseSource);
+    const line = this.fromConfiguredRoute(context.baseSource, context.route);
 
     // The leg of a Combination on the later day adds Over ST's Tarief,
     // and the fixed Over ST surcharge once — see `combination-over-st.ts`.
@@ -82,7 +78,6 @@ export class BasePriceCalculator implements PricingCalculationStep {
 
     this.logger.log("Base price calculation completed", {
       tripId: context.tripId,
-      strategy: context.baseSource.strategy,
       calculationOrder: line.calculationOrder,
       hasOverSt: overSt.length > 0,
     });
@@ -91,7 +86,7 @@ export class BasePriceCalculator implements PricingCalculationStep {
   }
 
   /**
-   * Route-Based Pricing: the configured price of the route IS the base price.
+   * The configured price of the route IS the base price.
    *
    * No arithmetic at all, so the configured amount reaches the breakdown
    * untouched. Quantity and unit price stay null — a flat route price is not
@@ -103,10 +98,7 @@ export class BasePriceCalculator implements PricingCalculationStep {
    * (`route_pricing_id`, `route_match`).
    */
   private fromConfiguredRoute(
-    baseSource: Extract<
-      PricingCalculationContext["baseSource"],
-      { strategy: typeof PricingStrategy.ROUTE_BASED }
-    >,
+    baseSource: PricingCalculationContext["baseSource"],
     route: PricingRouteIdentity,
   ): PricingLine {
     return {
@@ -121,38 +113,9 @@ export class BasePriceCalculator implements PricingCalculationStep {
   }
 
   /**
-   * Distance-Based Pricing: distance multiplied by the configured rate.
-   *
-   * The distance and the rate are kept on the line as quantity and unit price,
-   * so the breakdown explains how the amount was reached without anyone having
-   * to recompute it.
-   */
-  private fromDistance(
-    baseSource: Extract<
-      PricingCalculationContext["baseSource"],
-      { strategy: typeof PricingStrategy.DISTANCE_BASED }
-    >,
-  ): PricingLine {
-    const distanceKm = new Prisma.Decimal(baseSource.distanceKm);
-    const ratePerKm = new Prisma.Decimal(baseSource.ratePerKm);
-
-    return {
-      component: PricingComponentCode.BASE_PRICE,
-      description: `${distanceKm.toFixed(MONEY_DECIMAL_PLACES)} km`,
-      amount: this.toStorableAmount(distanceKm.mul(ratePerKm)),
-      calculationOrder: BASE_PRICE_CALCULATION_ORDER,
-      quantity: distanceKm,
-      unitPrice: ratePerKm,
-      customPropertyId: null,
-    };
-  }
-
-  /**
    * Names the route on the breakdown line.
    *
-   * `departure` is nullable because `trip.terminal` is. Route-Based Pricing
-   * cannot reach this method without a terminal — resolving its base source
-   * rejects a Trip that has none — but the type permits it, so the destination
+   * `departure` is nullable because `trip.terminal` is, so the destination
    * alone is named rather than printing an empty half of the route.
    */
   private describeRoute(route: PricingRouteIdentity): string {

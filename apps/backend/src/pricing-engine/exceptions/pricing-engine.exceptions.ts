@@ -21,9 +21,7 @@ export const PricingEngineErrorCode = {
   TRIP_NOT_CLOSED: "PRICING_TRIP_NOT_CLOSED",
   MISSING_SETTING: "PRICING_MISSING_SETTING",
   INVALID_SETTING: "PRICING_INVALID_SETTING",
-  UNSUPPORTED_STRATEGY: "PRICING_UNSUPPORTED_STRATEGY",
   MISSING_ROUTE_PRICING: "PRICING_MISSING_ROUTE_PRICING",
-  MISSING_TRIP_INPUT: "PRICING_MISSING_TRIP_INPUT",
   MISSING_ROUTE_COST: "PRICING_MISSING_ROUTE_COST",
   MISSING_CUSTOM_PROPERTY_PRICE: "PRICING_MISSING_CUSTOM_PROPERTY_PRICE",
   NEGATIVE_TOTAL: "PRICING_NEGATIVE_TOTAL",
@@ -93,18 +91,6 @@ export class InvalidPricingSettingException extends PricingEngineException {
     super(
       PricingEngineErrorCode.INVALID_SETTING,
       `Pricing setting "${category}.${settingKey}" is not usable: expected ${expectation}.`,
-    );
-  }
-}
-
-export class UnsupportedPricingStrategyException extends PricingEngineException {
-  constructor(
-    readonly configuredStrategy: string,
-    readonly supportedStrategies: readonly string[],
-  ) {
-    super(
-      PricingEngineErrorCode.UNSUPPORTED_STRATEGY,
-      `Pricing strategy "${configuredStrategy}" is not supported. Supported strategies: ${supportedStrategies.join(", ")}.`,
     );
   }
 }
@@ -204,23 +190,6 @@ export class UnknownPricingComponentException extends PricingEngineException {
     super(
       PricingEngineErrorCode.UNKNOWN_PRICING_COMPONENT,
       `Pricing component "${componentCode}" is not present in the catalog, so the calculated line cannot be stored.`,
-    );
-  }
-}
-
-/**
- * A Trip is missing a value the active strategy needs — a terminal for
- * route-based pricing, a distance for distance-based pricing.
- */
-export class MissingTripPricingInputException extends PricingEngineException {
-  constructor(
-    readonly tripId: string,
-    readonly missingInput: string,
-    readonly strategy: string,
-  ) {
-    super(
-      PricingEngineErrorCode.MISSING_TRIP_INPUT,
-      `Trip "${tripId}" has no ${missingInput}, which ${strategy} pricing requires.`,
     );
   }
 }

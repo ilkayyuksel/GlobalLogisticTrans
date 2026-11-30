@@ -7,18 +7,24 @@ import { SettingsService } from "../settings/settings.service";
 import {
   InvalidPricingSettingException,
   MissingPricingSettingException,
-  UnsupportedPricingStrategyException,
 } from "./exceptions/pricing-engine.exceptions";
 import { PricingRuleResolver } from "./pricing-rule.resolver";
 import {
   PRICING_SETTINGS_CATEGORY,
   PricingSettingKey,
-  PricingStrategy,
 } from "./pricing-settings";
+
+/**
+ * The two settings distance-based pricing used, retired (owner, November
+ * 2026). An existing database may still hold them — even selecting distance
+ * pricing — and nothing may read them.
+ */
+const RETIRED_STRATEGY_KEY = "PRICING_STRATEGY";
+const RETIRED_DISTANCE_RATE_KEY = "DISTANCE_RATE_PER_KM";
 
 /** The seeded pricing configuration, as SettingsService would return it. */
 const SEEDED_VALUES: Record<string, string> = {
-  [PricingSettingKey.STRATEGY]: PricingStrategy.ROUTE_BASED,
+  [RETIRED_STRATEGY_KEY]: "DISTANCE_BASED",
   [PricingSettingKey.FUEL_PERCENTAGE]: "15",
   [PricingSettingKey.COMBINATION_SURCHARGE]: "75",
   [PricingSettingKey.OVER_ST_SURCHARGE]: "70.00",
@@ -27,7 +33,7 @@ const SEEDED_VALUES: Record<string, string> = {
   [PricingSettingKey.WAITING_TIME_THRESHOLD_MINUTES]: "0",
   [PricingSettingKey.WAITING_TIME_BLOCK_MINUTES]: "30",
   [PricingSettingKey.WAITING_TIME_BLOCK_PRICE]: "25.00",
-  [PricingSettingKey.DISTANCE_RATE_PER_KM]: "1.85",
+  [RETIRED_DISTANCE_RATE_KEY]: "1.85",
   [PricingSettingKey.RULE_VERSION]: "2026.1",
 };
 
@@ -96,7 +102,6 @@ describe("PricingRuleResolver", () => {
       const rules = await resolver.resolve();
 
       expect(rules).toEqual({
-        strategy: PricingStrategy.ROUTE_BASED,
         fuelPercentage: "15",
         combinationSurcharge: "75",
         overStSurcharge: "70.00",
@@ -117,7 +122,6 @@ describe("PricingRuleResolver", () => {
       );
 
       expect(requested).toEqual([
-        `${PRICING_SETTINGS_CATEGORY}.${PricingSettingKey.STRATEGY}`,
         `${PRICING_SETTINGS_CATEGORY}.${PricingSettingKey.FUEL_PERCENTAGE}`,
         `${PRICING_SETTINGS_CATEGORY}.${PricingSettingKey.COMBINATION_SURCHARGE}`,
         `${PRICING_SETTINGS_CATEGORY}.${PricingSettingKey.OVER_ST_SURCHARGE}`,
@@ -130,14 +134,15 @@ describe("PricingRuleResolver", () => {
       ]);
     });
 
-    it("never reads the distance rate for a route-based system", async () => {
+    it("never reads the retired strategy or the distance rate", async () => {
       await resolver.resolve();
 
       const requested = settingsService.findOne.mock.calls.map(
         ([, key]: [string, string]) => key,
       );
 
-      expect(requested).not.toContain(PricingSettingKey.DISTANCE_RATE_PER_KM);
+      expect(requested).not.toContain(RETIRED_STRATEGY_KEY);
+      expect(requested).not.toContain(RETIRED_DISTANCE_RATE_KEY);
     });
 
     it("keeps decimals as exact strings rather than floats", async () => {
@@ -165,7 +170,6 @@ describe("PricingRuleResolver", () => {
     });
 
     it.each([
-      PricingSettingKey.STRATEGY,
       PricingSettingKey.FUEL_PERCENTAGE,
       PricingSettingKey.COMBINATION_SURCHARGE,
       PricingSettingKey.AUTOMATIC_CUSTOM_PROPERTY_ID,
@@ -191,7 +195,6 @@ describe("PricingRuleResolver", () => {
     });
 
     it.each([
-      PricingSettingKey.STRATEGY,
       PricingSettingKey.FUEL_PERCENTAGE,
       PricingSettingKey.WAITING_TIME_FREE_MINUTES,
     ])("treats an inactive %s as missing", async (key) => {
@@ -280,24 +283,6 @@ describe("PricingRuleResolver", () => {
 
         await expect(resolver.resolve()).resolves.toBeDefined();
       });
-
-      it("refuses a negative distance rate", async () => {
-        overrideSetting(PricingSettingKey.DISTANCE_RATE_PER_KM, {
-          value: "-2.75",
-        });
-
-        await expect(
-          resolver.resolveDistanceRatePerKm(),
-        ).rejects.toBeInstanceOf(InvalidPricingSettingException);
-      });
-
-      it("still accepts a zero distance rate", async () => {
-        overrideSetting(PricingSettingKey.DISTANCE_RATE_PER_KM, {
-          value: "0.00",
-        });
-
-        expect(await resolver.resolveDistanceRatePerKm()).toBe("0.00");
-      });
     });
 
     it("refuses a block size of zero, which would leave the formula undefined", async () => {
@@ -359,26 +344,22 @@ describe("PricingRuleResolver", () => {
       expect((await resolver.resolve()).waitingTimeFreeMinutes).toBe(0);
     });
 
-    it.each(["ROUTE", "route_based", "FIXED_PRICE", ""])(
-      "rejects the unsupported strategy %p",
+    /*
+     * Route-based pricing is the only pricing (owner, November 2026): a retired
+     * row left in a database — even one selecting distance pricing, a missing
+     * one or one holding nonsense — changes nothing and refuses nothing.
+     */
+    it.each(["DISTANCE_BASED", "ROUTE_BASED", "nonsense", null])(
+      "prices the same whatever the retired strategy row holds: %p",
       async (value) => {
-        overrideSetting(PricingSettingKey.STRATEGY, { value });
+        overrideSetting(RETIRED_STRATEGY_KEY, value === null ? null : { value });
 
-        await expect(resolver.resolve()).rejects.toBeInstanceOf(
-          UnsupportedPricingStrategyException,
-        );
+        const rules = await resolver.resolve();
+
+        expect(rules).not.toHaveProperty("strategy");
+        expect(rules).not.toHaveProperty("ratePerKm");
       },
     );
-
-    it("accepts the distance-based strategy", async () => {
-      overrideSetting(PricingSettingKey.STRATEGY, {
-        value: PricingStrategy.DISTANCE_BASED,
-      });
-
-      expect((await resolver.resolve()).strategy).toBe(
-        PricingStrategy.DISTANCE_BASED,
-      );
-    });
 
     it("rethrows an unexpected Settings failure untouched", async () => {
       const failure = new Error("database unavailable");
@@ -392,21 +373,7 @@ describe("PricingRuleResolver", () => {
       await resolver.resolve();
 
       // Nine keys, read again on the second call — and each read once per call.
-      expect(settingsService.findOne).toHaveBeenCalledTimes(20);
-    });
-  });
-
-  describe("resolveDistanceRatePerKm", () => {
-    it("reads the distance rate", async () => {
-      expect(await resolver.resolveDistanceRatePerKm()).toBe("1.85");
-    });
-
-    it("fails when the rate is not configured", async () => {
-      overrideSetting(PricingSettingKey.DISTANCE_RATE_PER_KM, null);
-
-      await expect(resolver.resolveDistanceRatePerKm()).rejects.toBeInstanceOf(
-        MissingPricingSettingException,
-      );
+      expect(settingsService.findOne).toHaveBeenCalledTimes(18);
     });
   });
 

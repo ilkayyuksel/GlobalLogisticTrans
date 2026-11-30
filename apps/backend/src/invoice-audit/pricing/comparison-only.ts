@@ -51,7 +51,8 @@ export function asComparisonOnly(outcome: InvoiceRowPricing): InvoiceRowPricing 
   };
 }
 
-function toShownOnly(difference: InvoicePricingDifference): InvoicePricingDifference {
+/** One difference as shown, never written: by what it says, not what it would do. */
+export function toShownOnly(difference: InvoicePricingDifference): InvoicePricingDifference {
   return {
     ...withoutAnyWrite(difference),
     kind: difference.difference.isPositive() ? DifferenceKind.NOT_APPLIED : DifferenceKind.INVOICE_HIGHER,

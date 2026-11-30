@@ -185,6 +185,8 @@ export interface InvoiceAuditRow {
    * decision, shown here. Empty when none.
    */
   readonly marks: readonly InvoiceLineMark[];
+  /** Why a Combination only in Trano is left for a person to check; null otherwise. */
+  readonly combinationReviewReason?: string | null;
   /**
    * Why the line could not be resolved — for a line that found no Trip or
    * several, which pairs of values were tried or which Trips it could be.
@@ -198,13 +200,22 @@ export interface InvoiceAuditRow {
  * PRICES_MISSING            the line states no Tarief and no Fuel; neither filled
  *                           (on a normal Trip its EK is compared with Trano's total)
  * COMBINATION_ONLY_IN_EXCEL the Excel marks a Combination the Trip is not
- * COMBINATION_ONLY_IN_TRANO the Trip is a Combination the Excel does not mark;
- *                           its €50 Backload is not added
+ * The Trip is a Combination the Excel does not mark (owner, November 2026):
+ * COMBINATION_ONLY_IN_TRANO_COMBINATION_PRICES   different planning dates: the
+ *                                                Combination prices applied
+ * COMBINATION_ONLY_IN_TRANO_SINGLE_ROUTE_PRICES  the same planning date: the
+ *                                                ordinary route's prices
+ *                                                applied, Backload and Others kept
+ * COMBINATION_ONLY_IN_TRANO                      the pair is not certain: shown,
+ *                                                nothing written; see
+ *                                                `combinationReviewReason`
  */
 export type InvoiceLineMark =
   | "PRICES_MISSING"
   | "COMBINATION_ONLY_IN_EXCEL"
-  | "COMBINATION_ONLY_IN_TRANO";
+  | "COMBINATION_ONLY_IN_TRANO"
+  | "COMBINATION_ONLY_IN_TRANO_COMBINATION_PRICES"
+  | "COMBINATION_ONLY_IN_TRANO_SINGLE_ROUTE_PRICES";
 
 export interface InvoiceDateCorrection {
   readonly invoicePlanningDate: string;

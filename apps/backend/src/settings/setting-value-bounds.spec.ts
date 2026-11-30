@@ -12,7 +12,6 @@ describe("setting value bounds", () => {
       "FUEL_PERCENTAGE",
       "COMBINATION_SURCHARGE",
       "OVER_ST_SURCHARGE",
-      "DISTANCE_RATE_PER_KM",
       "WAITING_TIME_BLOCK_PRICE",
     ])("bounds PRICING.%s at zero", (key) => {
       // pricing_rules.md: negative pricing is not supported. Zero stays valid.
@@ -44,12 +43,11 @@ describe("setting value bounds", () => {
 
   it("bounds every numeric pricing setting", () => {
     // A pricing setting added without a bound is the gap this registry exists
-    // to close; PRICING_STRATEGY is the only non-numeric one.
+    // to close. DISTANCE_RATE_PER_KM is retired with distance-based pricing.
     const numericPricingSettings = [
       "FUEL_PERCENTAGE",
       "COMBINATION_SURCHARGE",
       "OVER_ST_SURCHARGE",
-      "DISTANCE_RATE_PER_KM",
       "WAITING_TIME_FREE_MINUTES",
       "WAITING_TIME_BLOCK_MINUTES",
       "WAITING_TIME_BLOCK_PRICE",

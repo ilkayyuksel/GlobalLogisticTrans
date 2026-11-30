@@ -11,7 +11,6 @@ import {
   PricingRouteIdentity,
 } from "./pricing-calculation-context";
 import { PricingComponentCode } from "./pricing-line";
-import { PricingStrategy } from "./pricing-settings";
 
 const TRIP_ID = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
 
@@ -33,7 +32,6 @@ function buildContext(
     routeMatch: { routePricingId: "route-1", method: "EXACT", combinationRouteGroupId: null, combinationMatch: null, selection: "AUTOMATIC", legs: [] },
     baseSource,
     rules: {
-      strategy: baseSource.strategy,
       fuelPercentage: "15",
       combinationSurcharge: "75",
       overStSurcharge: "70.00",
@@ -55,17 +53,9 @@ function buildContext(
 
 function routeSource(basePrice: string): PricingBaseSource {
   return {
-    strategy: PricingStrategy.ROUTE_BASED,
     routePricingId: "route-1",
     basePrice,
   };
-}
-
-function distanceSource(
-  distanceKm: string,
-  ratePerKm: string,
-): PricingBaseSource {
-  return { strategy: PricingStrategy.DISTANCE_BASED, distanceKm, ratePerKm };
 }
 
 describe("BasePriceCalculator", () => {
@@ -111,120 +101,51 @@ describe("BasePriceCalculator", () => {
     });
   });
 
-  describe("distance-based pricing", () => {
-    it("multiplies distance by the configured rate", () => {
-      const [line] = calculator.calculate(
-        buildContext(distanceSource("100.00", "1.50")),
-      );
+  /*
+   * ── ROUTE-BASED ONLY (owner, November 2026) ─────────────────────────────
+   * There is no distance-based Base Price any more, and no fallback to one:
+   * the configured route price is the only source, and an unconfigured route
+   * is a price of zero.
+   */
+  describe("no distance, ever", () => {
+    it("has no other source than the configured route", () => {
+      const source = BasePriceCalculator.prototype.constructor.toString();
 
-      expect(line.amount.toFixed(2)).toBe("150.00");
+      expect(source).not.toMatch(/distance|ratePerKm|perKm/i);
     });
 
-    it("keeps the distance and the rate on the line as quantity and unit price", () => {
-      const [line] = calculator.calculate(
-        buildContext(distanceSource("132.50", "1.85")),
-      );
+    it("prices an unconfigured route at zero, not on an estimate", () => {
+      const [line] = calculator.calculate(buildContext({ routePricingId: null, basePrice: "0.00" }));
 
-      expect(line.quantity?.toFixed(2)).toBe("132.50");
-      expect(line.unitPrice?.toFixed(2)).toBe("1.85");
-    });
-
-    it("states the distance in the description", () => {
-      const [line] = calculator.calculate(
-        buildContext(distanceSource("132.50", "1.85")),
-      );
-
-      expect(line.description).toBe("132.50 km");
-    });
-
-    it("classifies the line with the same component as the route strategy", () => {
-      const [line] = calculator.calculate(
-        buildContext(distanceSource("100.00", "1.50")),
-      );
-
-      expect(line.component).toBe(PricingComponentCode.BASE_PRICE);
+      expect(line.amount.toFixed(2)).toBe("0.00");
+      expect(line.quantity).toBeNull();
+      expect(line.unitPrice).toBeNull();
     });
   });
 
   describe("decimal precision", () => {
-    it("multiplies exactly where floating point would drift", () => {
-      // 0.1 * 3 is 0.30000000000000004 in binary floating point.
-      const [line] = calculator.calculate(
-        buildContext(distanceSource("3.00", "0.10")),
-      );
+    it("never converts through a float", () => {
+      const [line] = calculator.calculate(buildContext(routeSource("0.07")));
 
-      expect(line.amount.toFixed(2)).toBe("0.30");
+      expect(Prisma.Decimal.isDecimal(line.amount)).toBe(true);
+      expect(typeof line.amount).not.toBe("number");
+      expect(line.amount.toFixed(2)).toBe("0.07");
     });
 
     it("keeps a classic float trap exact", () => {
-      // 1.10 * 3 is 3.3000000000000003 as a float.
-      const [line] = calculator.calculate(
-        buildContext(distanceSource("3.00", "1.10")),
-      );
+      const [line] = calculator.calculate(buildContext(routeSource("3.30")));
 
       expect(line.amount.toFixed(2)).toBe("3.30");
     });
 
-    it("rounds a four-decimal product half-up to the storable precision", () => {
-      // 132.50 x 1.85 = 245.1250 exactly; the amount column holds two decimals.
-      const [line] = calculator.calculate(
-        buildContext(distanceSource("132.50", "1.85")),
-      );
+    it("rounds a configuration with more than two decimals half-up to the storable precision", () => {
+      const [line] = calculator.calculate(buildContext(routeSource("245.125")));
 
       expect(line.amount.toFixed(2)).toBe("245.13");
-    });
-
-    it.each([
-      ["10.00", "0.125", "1.25"],
-      ["10.00", "0.135", "1.35"],
-      ["3.00", "0.115", "0.35"],
-      ["1.00", "0.005", "0.01"],
-    ])(
-      "rounds %s km at %s per km to %s",
-      (distanceKm, ratePerKm, expected) => {
-        const [line] = calculator.calculate(
-          buildContext(distanceSource(distanceKm, ratePerKm)),
-        );
-
-        expect(line.amount.toFixed(2)).toBe(expected);
-      },
-    );
-
-    it("returns a Decimal, never a JavaScript number", () => {
-      const [line] = calculator.calculate(
-        buildContext(distanceSource("132.50", "1.85")),
-      );
-
-      expect(Prisma.Decimal.isDecimal(line.amount)).toBe(true);
-      expect(typeof line.amount).not.toBe("number");
-    });
-
-    it("never converts through a float on the route strategy either", () => {
-      const [line] = calculator.calculate(buildContext(routeSource("0.07")));
-
-      expect(Prisma.Decimal.isDecimal(line.amount)).toBe(true);
-      expect(line.amount.toFixed(2)).toBe("0.07");
     });
   });
 
   describe("zero values", () => {
-    it("prices a zero-distance Trip at zero, not as an absence", () => {
-      const [line] = calculator.calculate(
-        buildContext(distanceSource("0.00", "1.85")),
-      );
-
-      expect(line.amount.toFixed(2)).toBe("0.00");
-      expect(line.quantity?.toFixed(2)).toBe("0.00");
-    });
-
-    it("accepts a zero rate", () => {
-      const [line] = calculator.calculate(
-        buildContext(distanceSource("132.50", "0.00")),
-      );
-
-      expect(line.amount.toFixed(2)).toBe("0.00");
-    });
-
     it("accepts a configured route price of zero", () => {
       const [line] = calculator.calculate(buildContext(routeSource("0.00")));
 
@@ -247,24 +168,6 @@ describe("BasePriceCalculator", () => {
 
       expect(line.amount.toFixed(2)).toBe("9999999999.99");
     });
-
-    it("multiplies large values without losing a cent", () => {
-      // 999999.99 x 1000.00 is beyond the 2^53 integer range of a float.
-      const [line] = calculator.calculate(
-        buildContext(distanceSource("999999.99", "1000.00")),
-      );
-
-      expect(line.amount.toFixed(2)).toBe("999999990.00");
-    });
-
-    it("stays exact where a float would round to the nearest representable value", () => {
-      const [line] = calculator.calculate(
-        buildContext(distanceSource("99999.99", "99999.99")),
-      );
-
-      // Float arithmetic gives 9999998000.0001 with drift; Decimal does not.
-      expect(line.amount.toFixed(2)).toBe("9999998000.00");
-    });
   });
 
   describe("the produced line", () => {
@@ -282,9 +185,7 @@ describe("BasePriceCalculator", () => {
     });
 
     it("produces no other component", () => {
-      const lines = calculator.calculate(
-        buildContext(distanceSource("132.50", "1.85")),
-      );
+      const lines = calculator.calculate(buildContext(routeSource("245.13")));
 
       expect(lines.map((line) => line.component)).toEqual([
         PricingComponentCode.BASE_PRICE,
@@ -293,43 +194,29 @@ describe("BasePriceCalculator", () => {
   });
 
   describe("logging", () => {
-    it("logs the start and the completion with the strategy", () => {
+    it("logs the start, with the configuration, and the completion", () => {
       calculator.calculate(buildContext(routeSource("380.00")));
 
       expect(logger.log).toHaveBeenNthCalledWith(
         1,
         "Base price calculation started",
-        { tripId: TRIP_ID, strategy: PricingStrategy.ROUTE_BASED },
+        { tripId: TRIP_ID, routePricingId: "route-1" },
       );
       expect(logger.log).toHaveBeenNthCalledWith(
         2,
         "Base price calculation completed",
         {
           tripId: TRIP_ID,
-          strategy: PricingStrategy.ROUTE_BASED,
           calculationOrder: BASE_PRICE_CALCULATION_ORDER,
           hasOverSt: false,
         },
       );
     });
 
-    it("reports the distance strategy when that one is active", () => {
-      calculator.calculate(buildContext(distanceSource("132.50", "1.85")));
+    it("never logs an amount", () => {
+      calculator.calculate(buildContext(routeSource("245.13")));
 
-      expect(logger.log).toHaveBeenCalledWith(
-        "Base price calculation started",
-        { tripId: TRIP_ID, strategy: PricingStrategy.DISTANCE_BASED },
-      );
-    });
-
-    it("never logs an amount, a rate or a distance", () => {
-      calculator.calculate(buildContext(distanceSource("132.50", "1.85")));
-
-      const logged = JSON.stringify(logger.log.mock.calls);
-
-      expect(logged).not.toContain("245.13");
-      expect(logged).not.toContain("132.50");
-      expect(logged).not.toContain("1.85");
+      expect(JSON.stringify(logger.log.mock.calls)).not.toContain("245.13");
     });
   });
 

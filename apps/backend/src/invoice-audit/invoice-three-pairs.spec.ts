@@ -113,13 +113,26 @@ describe("a line is not found only after all three pairs of values were tried", 
       expect(result.rows[0].candidates.map((trip) => trip.id).sort()).toEqual(["t1", "t2"]);
     });
 
-    it("keeps pairs pointing at different Trips ambiguous", async () => {
-      // Date + booking say t1; date + container say t2.
+    /*
+     * Pairs pointing at different Trips: the line's own booking decides (owner,
+     * 30 November 2026) — date + booking say t1, date + container say t2, and
+     * t1 holds the booking the line states. The container never outvotes it.
+     */
+    it("lets the line's own booking choose between pairs pointing at different Trips", async () => {
       world.trips.push(aTrip("t2", "ANRDUB2810002", "EUCU1000002", TUESDAY));
 
       const { result } = await world.check([aLine("transport line", TUESDAY, BOOKING, "EUCU1000002")]);
 
-      expect(result.rows[0].status).toBe("AMBIGUOUS");
+      expect(result.rows[0]).toMatchObject({ status: "MATCHED", trip: { id: "t1" } });
+    });
+
+    it("keeps Trips that all hold the line's booking ambiguous", async () => {
+      // Two Trips on the line's date and booking, neither with its container.
+      world.trips.push(aTrip("t2", BOOKING, "EUCU1000002", TUESDAY));
+
+      const { result } = await world.check([aLine("transport line", TUESDAY, BOOKING, "EUCU9999999")]);
+
+      expect(result.rows[0]).toMatchObject({ status: "AMBIGUOUS", trip: null });
     });
 
     it("never lets an EC number choose between the Trips the transport match found", async () => {

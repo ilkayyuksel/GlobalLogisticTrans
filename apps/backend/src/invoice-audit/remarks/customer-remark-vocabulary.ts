@@ -13,6 +13,8 @@ import { RemarkKind, type RemarkPart } from "./remark-parts";
  *   the waiting time    `wachtuur H:MM tot H:MM`, the customer's commonest
  *                       form (`wachtuur 9:00 tot 11:30`)
  *   no Combination      `GEEN COMBI`
+ *   a Combination only  `WEL COMBI` — the invoice did not mark it, and its
+ *   in Trano            Combination prices were applied (owner, November 2026)
  *   Extra notities      the operator's note on the Trip, as written, last
  *
  * No translation is invented: a property name is written as its name, in
@@ -30,6 +32,8 @@ export interface RemarkFacts {
   readonly ccNumbers: readonly string[];
   readonly waiting: WaitingFacts | null;
   readonly geenCombi: boolean;
+  /** Absent or false unless the line is priced as a Combination only Trano knew. */
+  readonly welCombi?: boolean;
   /** The Trip's Extra notities (`internal_notes`); absent or null when none. */
   readonly extraNotes?: string | null;
 }
@@ -50,6 +54,7 @@ export interface CustomerRemarkParts {
 
 const TAR = "tar";
 const GEEN_COMBI = "GEEN COMBI";
+const WEL_COMBI = "WEL COMBI";
 
 export function toCustomerRemarkParts(facts: RemarkFacts): CustomerRemarkParts {
   const names = [...new Set(facts.propertyNames.map((name) => name.trim().toLowerCase()))]
@@ -77,6 +82,10 @@ export function toCustomerRemarkParts(facts: RemarkFacts): CustomerRemarkParts {
 
   if (facts.geenCombi) {
     parts.push({ kind: RemarkKind.GEEN_COMBI, text: GEEN_COMBI });
+  }
+
+  if (facts.welCombi === true) {
+    parts.push({ kind: RemarkKind.WEL_COMBI, text: WEL_COMBI });
   }
 
   // One line of Remarks: a note typed over several lines is joined by spaces.

@@ -405,7 +405,7 @@ The central entity. Represents one physical transport movement.
 | `waiting_time_end` | `TIME` | YES | `NULL` | When it ended |
 | `waiting_time_ends_next_day` | `BOOLEAN` | NO | `false` | The end is on the day after the begin; set for every end before its begin |
 | `waiting_time_minutes` | `INTEGER` | YES | `NULL` | Derived from the window: only 06:00–20:00 of each day counts. Manually entered only on Trips without a window |
-| `distance_km` | `NUMERIC(8,2)` | YES | `NULL` | Manually entered; used by Distance-Based Pricing |
+| `distance_km` | `NUMERIC(8,2)` | YES | `NULL` | Manually entered; recorded for information only — never priced (route-based pricing only, November 2026) |
 | `internal_notes` | `TEXT` | YES | `NULL` | Administrator notes |
 | `parser_metadata` | `JSONB` | YES | `NULL` | Raw extracted values for this Trip — see §1 JSONB Usage |
 | `created_at` | `TIMESTAMPTZ` | NO | `now()` | Creation Timestamp |
@@ -1026,7 +1026,7 @@ None.
 
 ### Purpose
 
-Configured base transport price for one route, used when the active Pricing Strategy is Route-Based Pricing.
+Configured base transport price for one route. Route-based pricing is the only pricing (November 2026): every Base Price comes from a row here.
 
 A row is one of two kinds, told apart by `combination_group_id`:
 
@@ -1212,8 +1212,8 @@ A cost belongs either to a **road** or to one **configured route**, which
 - `NULL` — a cost of the road, matched by `departure` and `destination`. This is
   how every route cost has always been matched, and how every ordinary route's
   cost still is. Keying by the route itself rather than by `route_pricing_id`
-  keeps such a cost alive when the Pricing Strategy changes, because a toll is
-  incurred whichever strategy produced the base price.
+  keeps such a cost tied to the road it is paid on, independently of which
+  configuration priced the Tarief.
 - set — a cost owned by that configured route. Used by a **Combination leg**,
   whose road may also be an ordinary route with a tunnel of its own: "the tunnel
   of Antwerp to Kallo" stopped being a single answer once a road could be

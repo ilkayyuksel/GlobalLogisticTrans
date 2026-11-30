@@ -127,6 +127,18 @@ export interface InvoiceRowPricing {
    * (`toMarkedRowNumbers`). Absent or empty when there is none.
    */
   readonly marks?: readonly InvoiceLineMark[];
+  /**
+   * Why a Combination only in Trano was left for a person to check
+   * (`COMBINATION_ONLY_IN_TRANO`); absent otherwise.
+   */
+  readonly combinationReviewReason?: string;
+  /**
+   * The only columns this row may write, whatever was planned; absent: no such
+   * limit. A normal Trip's line whose EK is the transport's total writes its EK
+   * and nothing else (owner, 30 November 2026), enforced by `plannedWrites`.
+   * Internal: not part of the API.
+   */
+  readonly onlyWritableColumns?: readonly InvoiceColumn[];
 }
 
 /** The reasons a compared line is still marked yellow (owner, November 2026). */
@@ -136,11 +148,24 @@ export const InvoiceLineMark = {
   /** The Excel marks the line as a Combination; the Trip is in no group. */
   COMBINATION_ONLY_IN_EXCEL: "COMBINATION_ONLY_IN_EXCEL",
   /**
-   * The Trip is in a group; the Excel marks no Combination. Its prices are
+   * The Trip is in a group; the Excel marks no Combination, and the pair could
+   * not be settled for certain (`trano-only-combination.ts`). Its prices are
    * compared and shown, and NOTHING of them is written — no component, the EK
-   * included (owner, November 2026). No Combination remark is written either.
+   * included (owner, November 2026). Its Remarks stay as received.
    */
   COMBINATION_ONLY_IN_TRANO: "COMBINATION_ONLY_IN_TRANO",
+  /**
+   * The same, the pair settled and its two planning dates DIFFERENT: the
+   * stored Combination prices are applied, every component raised as on any
+   * line, and `WEL COMBI` added to the Remarks.
+   */
+  COMBINATION_ONLY_IN_TRANO_COMBINATION_PRICES: "COMBINATION_ONLY_IN_TRANO_COMBINATION_PRICES",
+  /**
+   * The same, the pair settled and both Trips planned on the SAME day: each
+   * line is compared with its ordinary route — Tarief, Toll, Tunnel, and Fuel
+   * on that Tarief — and its Backload and Others are never written.
+   */
+  COMBINATION_ONLY_IN_TRANO_SINGLE_ROUTE_PRICES: "COMBINATION_ONLY_IN_TRANO_SINGLE_ROUTE_PRICES",
 } as const;
 
 export type InvoiceLineMark = (typeof InvoiceLineMark)[keyof typeof InvoiceLineMark];

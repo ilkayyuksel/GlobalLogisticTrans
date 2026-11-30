@@ -15,10 +15,12 @@ import {
 import { UpdateSettingDto } from "./dto/update-setting.dto";
 import {
   InvalidSettingValueException,
+  RetiredSettingException,
   SettingNotFoundException,
 } from "./exceptions/setting.exceptions";
 import {
   PRICING_CATEGORY,
+  isRetiredPricingSetting,
   pricingSettingDefinition,
   type PricingSettingDefinition,
 } from "./pricing-settings.catalog";
@@ -99,6 +101,8 @@ export class SettingsService {
     key: string,
     dto: UpdateSettingDto,
   ): Promise<SettingResponseDto> {
+    this.refuseRetired(category, key);
+
     const existing = await this.repository.findByCategoryAndKey(category, key);
 
     if (existing) {
@@ -134,6 +138,8 @@ export class SettingsService {
     key: string,
     dto: UpdateSettingDto,
   ): Promise<SettingResponseDto> {
+    this.refuseRetired(category, key);
+
     const setting = await this.requireSetting(category, key);
 
     this.assertValueIsUsable(category, key, dto.value, setting.valueType);
@@ -150,6 +156,19 @@ export class SettingsService {
     });
 
     return toSettingResponse(updated);
+  }
+
+  /**
+   * A retired setting is never written again — neither created nor changed —
+   * so distance-based pricing cannot be switched back on through the API
+   * (owner, November 2026: route-based pricing only).
+   */
+  private refuseRetired(category: string, key: string): void {
+    if (isRetiredPricingSetting(category, key)) {
+      this.logger.warn("Refused a change to a retired setting", { category, key });
+
+      throw new RetiredSettingException(category, key);
+    }
   }
 
   /**

@@ -18,6 +18,7 @@ import { InvoiceWorkbookVerifier } from "../workbook/invoice-workbook-verifier";
 import { NO_FUEL_RATES } from "./invoice-pricing";
 import { asReads, invoiceReads, type InvoiceReadsDouble } from "./invoice-reads";
 import { noRemarks } from "./invoice-remarks";
+import { combinationReads, tranoOnlyCombinations, type CombinationReadsDouble } from "./trano-only-combination";
 
 /** The doubles a suite controls; everything else is the real collaborator. */
 export interface InvoiceAuditServiceDoubles {
@@ -30,6 +31,8 @@ export interface InvoiceAuditServiceDoubles {
   readonly remarks?: InvoiceRemarksService;
   readonly fuelRates?: InvoiceFuelRateReader;
   readonly writer?: InvoiceSheetWriter;
+  /** Groups and ordinary routes; by default none, so a Trano-only Combination is REVIEW. */
+  readonly combinationReads?: CombinationReadsDouble;
 }
 
 /** The whole examination over the given doubles, wired as the module wires it. */
@@ -46,7 +49,13 @@ export function buildInvoiceExamination(
   return new InvoiceExaminationService(
     new InvoiceSheetReader(logger),
     new InvoiceRowMatchingService(trips, asReads(reads), logger),
-    new InvoicePricingService(effectivePricing, doubles.fuelRates ?? NO_FUEL_RATES, manualRoutes, logger),
+    new InvoicePricingService(
+      effectivePricing,
+      doubles.fuelRates ?? NO_FUEL_RATES,
+      manualRoutes,
+      tranoOnlyCombinations(doubles.combinationReads ?? combinationReads(), effectivePricing, logger),
+      logger,
+    ),
     remarks,
     new MissingTripsService(trips, effectivePricing, logger),
     new AddedRowsService(asReads(reads), remarks, manualRoutes, doubles.fuelRates ?? NO_FUEL_RATES, logger),

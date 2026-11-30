@@ -6,11 +6,12 @@ import {
   InvoiceLineMark,
   InvoicePricingStatus,
   type CellWrite,
+  type InvoicePricingDifference,
   type InvoiceRowPricing,
 } from "../pricing/invoice-reconciliation";
 import { markTextRed } from "./cell-marking";
 import { MONEY_DECIMAL_PLACES } from "./invoice-amounts";
-import type { InvoiceColumnPositions } from "./invoice-columns";
+import type { InvoiceColumn, InvoiceColumnPositions } from "./invoice-columns";
 import type { InvoiceSheet } from "./invoice-sheet";
 
 /**
@@ -62,8 +63,8 @@ const WRITABLE_STATUSES: readonly InvoicePricingStatus[] = [
 const VISIBLE_CHANGES: readonly DifferenceKind[] = [DifferenceKind.RAISE, DifferenceKind.REMOVE];
 
 export function isWritable(outcome: InvoiceRowPricing): boolean {
-  // Never an amount on a Combination the Excel does not mark, whatever was
-  // planned (owner, November 2026): the last guard before a cell is touched.
+  // Never an amount on a Combination only in Trano whose pair was not settled,
+  // whatever was planned (owner, November 2026).
   if (outcome.marks?.includes(InvoiceLineMark.COMBINATION_ONLY_IN_TRANO) ?? false) {
     return false;
   }
@@ -76,6 +77,47 @@ export function isWritable(outcome: InvoiceRowPricing): boolean {
       outcome.differences.some((difference) => difference.write !== null))
   );
 }
+
+/**
+ * The columns a mark forbids, whatever the comparison planned: a Combination
+ * only in Trano priced on its ordinary route keeps its Backload and Others as
+ * the invoice states them (owner, November 2026).
+ */
+const COLUMNS_KEPT_BY_MARK: Partial<Record<InvoiceLineMark, readonly InvoiceColumn[]>> = {
+  [InvoiceLineMark.COMBINATION_ONLY_IN_TRANO_SINGLE_ROUTE_PRICES]: ["backload", "others"],
+};
+
+/**
+ * Exactly the writes of one row that reach a cell — THE guard every route to
+ * the workbook passes: the writer, the release of shared formulas and the
+ * change plan the download is verified against. A row that may not be written
+ * gives none; a column its marks keep gives none, even if a write was planned.
+ */
+export function plannedWrites(outcome: InvoiceRowPricing): readonly PlannedWrite[] {
+  if (!isWritable(outcome)) {
+    return [];
+  }
+
+  const kept = new Set((outcome.marks ?? []).flatMap((mark) => COLUMNS_KEPT_BY_MARK[mark] ?? []));
+  const allowed = outcome.onlyWritableColumns ?? null;
+
+  return outcome.differences.filter(
+    (difference): difference is PlannedWrite =>
+      difference.write !== null &&
+      difference.correctionRowNumber !== null &&
+      difference.column !== null &&
+      !kept.has(difference.column) &&
+      // A line whose EK is the transport's total writes that EK and nothing else.
+      (allowed === null || allowed.includes(difference.column)),
+  );
+}
+
+/** A difference that writes: its cell, its row and its content all known. */
+export type PlannedWrite = InvoicePricingDifference & {
+  readonly write: CellWrite;
+  readonly correctionRowNumber: number;
+  readonly column: InvoiceColumn;
+};
 
 /** Whether a written difference is shown in red. */
 export function isShownRed(kind: DifferenceKind): boolean {
@@ -90,12 +132,12 @@ export function writeRowAmounts(
 ): number {
   let written = 0;
 
-  for (const difference of outcome.differences) {
-    const position = difference.column ? columns[difference.column] : undefined;
+  // Reported, never written: a figure the invoice states higher than ours, or
+  // a difference nothing may carry. Only a planned write reaches a cell.
+  for (const difference of plannedWrites(outcome)) {
+    const position = columns[difference.column];
 
-    // Reported, never written: a figure the invoice states higher than ours,
-    // or a difference nothing may carry. Only a planned write reaches a cell.
-    if (difference.write === null || difference.correctionRowNumber === null || position === undefined) {
+    if (position === undefined) {
       continue;
     }
 
@@ -130,14 +172,14 @@ export function releaseBorrowedFormulas(
   for (const row of sheet.rows) {
     const outcome = pricing.get(row.rowNumber);
 
-    if (!outcome || !isWritable(outcome)) {
+    if (!outcome) {
       continue;
     }
 
-    for (const difference of outcome.differences) {
-      const position = difference.column ? sheet.columns[difference.column] : undefined;
+    for (const difference of plannedWrites(outcome)) {
+      const position = sheet.columns[difference.column];
 
-      if (difference.write === null || difference.correctionRowNumber === null || position === undefined) {
+      if (position === undefined) {
         continue;
       }
 

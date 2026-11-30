@@ -10,8 +10,15 @@
 /** All pricing configuration lives in one Settings category. */
 export const PRICING_SETTINGS_CATEGORY = "PRICING";
 
+/**
+ * ── ROUTE-BASED ONLY (owner, November 2026) ─────────────────────────────────
+ * Every Base Price comes from a configured route: an ordinary route for an
+ * ordinary Trip, a Combination route for a grouped one. There is no pricing
+ * strategy to choose any more, so `PRICING_STRATEGY` and
+ * `DISTANCE_RATE_PER_KM` are no longer read by anything — the settings module
+ * keeps them only as retired history (`RETIRED_PRICING_SETTING_KEYS`).
+ */
 export const PricingSettingKey = {
-  STRATEGY: "PRICING_STRATEGY",
   FUEL_PERCENTAGE: "FUEL_PERCENTAGE",
   COMBINATION_SURCHARGE: "COMBINATION_SURCHARGE",
   /**
@@ -45,39 +52,12 @@ export const PricingSettingKey = {
   WAITING_TIME_BLOCK_MINUTES: "WAITING_TIME_BLOCK_MINUTES",
   WAITING_TIME_BLOCK_PRICE: "WAITING_TIME_BLOCK_PRICE",
   /**
-   * Only required when the active strategy is DISTANCE_BASED, which is why it
-   * is not part of the seeded configuration. A system switched to that strategy
-   * without adding this Setting fails validation with a message naming the key.
-   */
-  DISTANCE_RATE_PER_KM: "DISTANCE_RATE_PER_KM",
-  /**
    * The version of the RULESET a calculation ran against, stored on every
    * snapshot. An administrator bumps it when the pricing configuration changes,
    * which is why it lives with the rules it describes rather than in the code.
    */
   RULE_VERSION: "PRICING_RULE_VERSION",
 } as const;
-
-/**
- * The pricing strategies pricing_rules.md defines. Exactly one is active at a
- * time, chosen by the STRATEGY setting.
- *
- * A plain object rather than a TypeScript enum, so the stored Setting value and
- * the code constant are literally the same string.
- */
-export const PricingStrategy = {
-  ROUTE_BASED: "ROUTE_BASED",
-  DISTANCE_BASED: "DISTANCE_BASED",
-} as const;
-
-export type PricingStrategy =
-  (typeof PricingStrategy)[keyof typeof PricingStrategy];
-
-export const SUPPORTED_PRICING_STRATEGIES = Object.values(PricingStrategy);
-
-export function isPricingStrategy(value: string): value is PricingStrategy {
-  return SUPPORTED_PRICING_STRATEGIES.includes(value as PricingStrategy);
-}
 
 /** A decimal Settings value, as stored: digits with an optional two-decimal part. */
 const DECIMAL_PATTERN = /^-?\d+(\.\d{1,2})?$/;

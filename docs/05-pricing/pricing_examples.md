@@ -137,7 +137,7 @@ RouteCost:
 | 7 | Assigned, no terminal on the Trip | ? → Gent | Toll | **calculation fails** — the route cannot be resolved |
 | 8 | Mixed with a fixed-price property | PSA Antwerp → Dourges | Toll, TAR | `TOLL` `18.00` at order 5 and `CUSTOM_PROPERTY` `35.00` at order 7 |
 | 9 | Zero configured cost | route with `TOLL` = `0.00` | Toll | `TOLL` line of `0.00` |
-| 10 | Distance-based strategy | PSA Antwerp → Dourges | Toll | `TOLL` line, `18.00` — unchanged by the strategy |
+| 10 | *(retired: distance-based pricing no longer exists, November 2026)* | — | — | — |
 
 ## Notes
 
@@ -161,8 +161,9 @@ route may legitimately have no toll charge while still being configured, and
 that is recorded as a line of `0.00`. Contrast with example 5, where nothing is
 configured and the calculation fails.
 
-**Example 10** shows route costs are independent of the Pricing Strategy. The
-base price would be calculated from distance, and the toll is unchanged.
+**Example 10** is retired with distance-based pricing (November 2026): every
+Base Price, Toll and Tunnel comes from the route configuration matched for the
+Trip.
 
 ## Interaction with the Fuel Surcharge
 

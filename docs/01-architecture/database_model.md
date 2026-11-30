@@ -629,7 +629,7 @@ Pricing Result
 
 Waiting Time is expressed in minutes.
 
-Distance is expressed in kilometres, is manually entered per Trip and is used by Distance-Based Pricing.
+Distance is expressed in kilometres and is manually entered per Trip. It is recorded for information only: no price is derived from it (route-based pricing only, November 2026).
 
 Execution Date and Time records when the Trip was actually completed. It may differ from the Planning Date.
 
@@ -4529,7 +4529,7 @@ The Setting entity should support future extensions such as:
 
 The RoutePricing entity defines the configured base transport price for a specific route.
 
-It is used when the active Pricing Strategy is configured as **Route-Based Pricing**.
+Every Base Price comes from it: route-based pricing is the only pricing (November 2026).
 
 The entity allows the Administrator to maintain transport prices without modifying application code.
 
@@ -5753,10 +5753,10 @@ The Pricing Engine only reads RouteCost.
 A RouteCost belongs either to a **road** or to one **configured route**.
 
 By default it belongs to the road, independently of RoutePricing. RoutePricing
-supplies the base transport price and is used only when the active Pricing
-Strategy is Route-Based Pricing, while a toll is incurred whichever strategy
-produced the base price. If every RouteCost belonged to a RoutePricing, switching
-the Pricing Strategy would silently remove every toll and tunnel charge.
+supplies the base transport price; a toll belongs to the road it is paid on.
+(This separation dates from when a distance-based Pricing Strategy existed; it
+was retired in November 2026 and every price now comes from a route, but the
+road-keyed costs are unchanged.)
 
 Such a RouteCost therefore identifies its route by departure and destination in
 its own right, exactly as RoutePricing does, without referencing it. A road may

@@ -37,8 +37,8 @@ const LAST_COLUMN = 21;
 /**
  * The owner's example: 800 + 104 + 45 + 20 + 50 + 30 + 40 = 1 089,00. A Trip in
  * no group cannot reliably carry a Backload (`price-reliability.ts`), so the
- * end-to-end tests hold its €50 in Others; `tripTotalOf` is shown adding a
- * Backload directly.
+ * end-to-end tests hold its €50 in Others. Since 30 November 2026 the total
+ * never includes a Backload: `tripTotalOf` is shown leaving one out.
  */
 const OWNER_EXAMPLE = { tarief: "800", brandstof: "104", tol: "45", tunnel: "20", backload: "50", others: "30", ek: "40" };
 const EXAMPLE = { ...OWNER_EXAMPLE, backload: "0", others: "80" };
@@ -174,14 +174,19 @@ describe("a normal Trip without Tarief and Fuel: its EK compared with Trano's to
       world.amountsOf.set("t1", EXAMPLE);
     });
 
-    it("6. adds all seven stored components, each once, rounded", () => {
+    /*
+     * The Backload is never part of the total (owner, 30 November 2026):
+     * 800 + 104 + 45 + 20 + 30 + 40 = 1 039,00 — the snapshot's €50 Backload
+     * stays out of it.
+     */
+    it("6. adds Tarief, Fuel, Toll, Tunnel, Others and EK, each once, rounded — never the Backload", () => {
       const pricing = reliablyPriced({
         components: [],
         ...Object.fromEntries(Object.entries(OWNER_EXAMPLE).map(([key, value]) => [key, new Prisma.Decimal(value)])),
         totaal: new Prisma.Decimal("1089"),
       } as unknown as Parameters<typeof reliablyPriced>[0]);
 
-      expect(tripTotalOf(pricing).toFixed(2)).toBe("1089.00");
+      expect(tripTotalOf(pricing).toFixed(2)).toBe("1039.00");
     });
 
     it("6. a normal Trip's line: only the EK compared, no component filled apart", async () => {

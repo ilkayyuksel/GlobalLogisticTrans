@@ -21,7 +21,7 @@ import { EngineTripRow, TripReadRepository } from "./trip-read.repository";
  *
  *   id, status                 whether this Trip may be priced at all
  *   terminal, destinationCity  the route, for RoutePricing and RouteCost
- *   distanceKm                 the base price under Distance-Based Pricing
+ *   distanceKm                 read, never priced: route-based pricing only
  *   waitingTimeMinutes         the Waiting Time component
  *   tripGroupId, pdfDocumentId whether this is a leg of a genuine Combination
  *   direction                  which leg it is, which decides where TAR sits

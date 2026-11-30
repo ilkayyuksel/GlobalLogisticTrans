@@ -6,17 +6,13 @@ import { SettingResponseDto } from "../settings/dto/setting-response.dto";
 import {
   InvalidPricingSettingException,
   MissingPricingSettingException,
-  UnsupportedPricingStrategyException,
 } from "./exceptions/pricing-engine.exceptions";
 import { PricingRuleConfiguration } from "./pricing-calculation-context";
 import {
   PRICING_SETTINGS_CATEGORY,
   PricingSettingKey,
-  PricingStrategy,
-  SUPPORTED_PRICING_STRATEGIES,
   isDecimalSettingValue,
   isNonNegativeIntegerSettingValue,
-  isPricingStrategy,
 } from "./pricing-settings";
 
 /**
@@ -43,11 +39,14 @@ export class PricingRuleResolver {
     this.logger.setContext(PricingRuleResolver.name);
   }
 
+  /**
+   * Every rule a calculation reads. No pricing strategy among them: the Base
+   * Price always comes from the matched route (owner, November 2026), so a
+   * retired `PRICING_STRATEGY` or `DISTANCE_RATE_PER_KM` row — active or not,
+   * whatever it holds — can never change a calculation.
+   */
   async resolve(): Promise<PricingRuleConfiguration> {
-    const strategy = await this.resolveStrategy();
-
     return {
-      strategy,
       fuelPercentage: await this.requireNonNegativeDecimal(
         PricingSettingKey.FUEL_PERCENTAGE,
       ),
@@ -85,34 +84,6 @@ export class PricingRuleResolver {
    */
   resolveFuelPercentage(): Promise<string> {
     return this.requireNonNegativeDecimal(PricingSettingKey.FUEL_PERCENTAGE);
-  }
-
-  /**
-   * The distance rate, required only by the distance-based strategy.
-   *
-   * Kept separate from `resolve` so a route-based system is never forced to
-   * configure a rate it does not use.
-   */
-  async resolveDistanceRatePerKm(): Promise<string> {
-    return this.requireNonNegativeDecimal(PricingSettingKey.DISTANCE_RATE_PER_KM);
-  }
-
-  private async resolveStrategy(): Promise<PricingStrategy> {
-    const setting = await this.requireSetting(PricingSettingKey.STRATEGY);
-    const configured = setting.value.trim();
-
-    if (!isPricingStrategy(configured)) {
-      this.logger.warn("Rejected unsupported pricing strategy", {
-        settingKey: PricingSettingKey.STRATEGY,
-      });
-
-      throw new UnsupportedPricingStrategyException(
-        configured,
-        SUPPORTED_PRICING_STRATEGIES,
-      );
-    }
-
-    return configured;
   }
 
   /**

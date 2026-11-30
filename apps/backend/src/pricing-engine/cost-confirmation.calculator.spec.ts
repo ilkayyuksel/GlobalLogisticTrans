@@ -28,7 +28,6 @@ function buildContext(
     waitingTimeMinutes,
     route: { departure: "PSA Quay 869", destination: "Gent" },
     baseSource: {
-      strategy: "ROUTE_BASED",
       routePricingId: "route-1",
       basePrice: "500.00",
     },

@@ -16,7 +16,6 @@ import { PricingComponentResolver } from "./pricing-component.resolver";
 import { PricingEngineService } from "./pricing-engine.service";
 import { PricingRuleResolver } from "./pricing-rule.resolver";
 import { PricingSnapshotWriter } from "./pricing-snapshot.writer";
-import { PricingStrategy } from "./pricing-settings";
 import { RouteCostResolver } from "./route-cost.resolver";
 import { TollCalculator } from "./toll.calculator";
 import { TunnelCalculator } from "./tunnel.calculator";
@@ -84,7 +83,6 @@ function buildTrip(overrides: Partial<TripReadView> = {}): TripReadView {
 }
 
 const RULES = {
-  strategy: PricingStrategy.ROUTE_BASED,
   fuelPercentage: "15",
   combinationSurcharge: "50.00",
   overStSurcharge: "70.00",
@@ -275,7 +273,6 @@ describe("one road configured as an ordinary route and as a Combination leg", ()
           findById: jest.fn(),
         } as unknown as CustomPropertyService,
         trips as unknown as TripReadService,
-        ruleResolver,
         { hasBeenChargedToday: jest.fn().mockResolvedValue(false) } as never,
         logger,
       ),

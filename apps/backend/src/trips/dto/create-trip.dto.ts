@@ -274,7 +274,7 @@ export class CreateTripDto {
 
   @ApiPropertyOptional({
     description:
-      "Distance in kilometres. Used by Distance-Based Pricing. Stored as NUMERIC(8,2); at most two decimals.",
+      "Distance in kilometres, recorded for information. Never used for pricing: every price comes from a configured route. Stored as NUMERIC(8,2); at most two decimals.",
     minimum: 0,
     maximum: DISTANCE_KM_MAX,
     nullable: true,

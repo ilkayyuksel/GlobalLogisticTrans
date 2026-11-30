@@ -4,9 +4,12 @@ import { MulterModule } from "@nestjs/platform-express";
 import { memoryStorage } from "multer";
 
 import type { EnvironmentVariables } from "../config/environment.variables";
+import { RouteCostModule } from "../route-costs/route-cost.module";
+import { RoutePricingModule } from "../route-pricing/route-pricing.module";
 import { EffectivePricingModule } from "../trip-pricing/effective-pricing.module";
 import { TripExportModule } from "../trip-export/trip-export.module";
 import { TripPricingRepository } from "../trip-pricing/trip-pricing.repository";
+import { TripReadModule } from "../trips/trip-read.module";
 import { TripRepository } from "../trips/trip.repository";
 import { InvoiceAuditReadRepository } from "./invoice-audit-read.repository";
 import { InvoiceAuditController } from "./invoice-audit.controller";
@@ -21,6 +24,7 @@ import { InvoicePaymentService } from "./payment/invoice-payment.service";
 import { InvoiceFuelRateReader } from "./pricing/invoice-fuel-rate.reader";
 import { InvoicePricingService } from "./pricing/invoice-pricing.service";
 import { ManualRouteFactsReader } from "./pricing/manual-route-facts.reader";
+import { TranoOnlyCombinationService } from "./pricing/trano-only-combination.service";
 import { InvoiceRemarksService } from "./remarks/invoice-remarks.service";
 import { InvoiceSheetReader } from "./workbook/invoice-sheet.reader";
 import { InvoiceSheetWriter } from "./workbook/invoice-sheet.writer";
@@ -59,6 +63,15 @@ const BYTES_PER_MEGABYTE = 1024 * 1024;
      * nothing here can price, correct or reprocess anything.
      */
     EffectivePricingModule,
+    /*
+     * Read only, for a Combination only in Trano (owner, November 2026): its
+     * group as pricing reads it, and — when both Trips run on the same day —
+     * each Trip's ORDINARY route and its costs. Nothing here prices or stores
+     * anything; see `TranoOnlyCombinationService`.
+     */
+    TripReadModule,
+    RoutePricingModule,
+    RouteCostModule,
     /*
      * The words a Trip's line says in Remarks. A transport added to the
      * customer's invoice is described in exactly the vocabulary the Excel
@@ -99,6 +112,7 @@ const BYTES_PER_MEGABYTE = 1024 * 1024;
     InvoicePricingService,
     InvoiceFuelRateReader,
     ManualRouteFactsReader,
+    TranoOnlyCombinationService,
     InvoiceAuditReadRepository,
     InvoiceRemarksService,
     MissingTripsService,

@@ -2,7 +2,6 @@ import { RouteSelectionSource, TripStatus } from "@prisma/client";
 import type { RouteMatchMethod } from "../route-pricing/route-matcher";
 import type { CombinationMatchOutcome } from "./route-match-trace";
 
-import { PricingStrategy } from "./pricing-settings";
 
 /**
  * The validated inputs of one pricing calculation.
@@ -25,7 +24,6 @@ import { PricingStrategy } from "./pricing-settings";
 
 /** The configured pricing rules, read from Settings at calculation time. */
 export interface PricingRuleConfiguration {
-  readonly strategy: PricingStrategy;
   /** Percentage applied to the base price only, never to the other components. */
   readonly fuelPercentage: string;
   readonly combinationSurcharge: string;
@@ -58,17 +56,14 @@ export interface PricingRuleConfiguration {
 /**
  * The route a Trip runs, independently of how it is priced.
  *
- * A Trip always has exactly one route. The Pricing Strategy decides only how
- * the Base Price is derived from it, so route identity is a property of the
- * Trip rather than of the strategy — which is why it lives here and not inside
- * PricingBaseSource. A distance-based Trip still runs a route, and its Toll and
- * Tunnel costs still depend on that route.
+ * A Trip always has exactly one route, and its Base Price, Toll and Tunnel
+ * all come from the configuration matched for it (route-based pricing is the
+ * only pricing, owner, November 2026).
  *
  * `departure` mirrors `trip.terminal`, which is nullable in the database: an
- * import without a recognised terminal still produces a priceable Trip under
- * Distance-Based Pricing. Route-dependent costs simply cannot be matched for
- * such a Trip, and that is a fact for a calculator to interpret, not an error
- * to raise here.
+ * import without a recognised terminal still produces a Trip. Nothing can be
+ * matched for such a Trip, and it prices at zero with a warning — never on an
+ * estimate.
  */
 export interface PricingRouteIdentity {
   readonly departure: string | null;
@@ -76,38 +71,31 @@ export interface PricingRouteIdentity {
 }
 
 /**
- * Where the base price comes from, discriminated by the active strategy.
+ * Where the base price comes from: the configured route matched for the Trip.
  *
- * A union rather than a bag of nullable fields: it makes the two strategies
- * mutually exclusive at the type level, so a calculation step cannot read a
- * distance rate on a route-based calculation even by mistake.
+ * There is no other source (owner, November 2026): no distance, no rate per
+ * kilometre, no estimate. A route with no configuration is a price of zero
+ * that an operator can correct, never a fallback calculation.
  *
  * It carries no departure or destination. Those describe the Trip's route, not
  * the source of its base price, and duplicating them here would let the two
  * copies disagree.
  */
-export type PricingBaseSource =
-  | {
-      readonly strategy: typeof PricingStrategy.ROUTE_BASED;
-      /**
-       * The configured row this price came from, or NULL when the route has no
-       * configuration at all.
-       *
-       * Null is an ordinary state rather than an error: a CLOSED Trip on an
-       * unconfigured route is priced at zero and still receives a complete
-       * snapshot, so the operator can correct the Tarief by hand and the
-       * dynamic components — waiting time, custom properties, the cost
-       * confirmation — keep working. See `resolveRouteBaseSource`.
-       */
-      readonly routePricingId: string | null;
-      /** "0.00" when the route is unconfigured. Never absent. */
-      readonly basePrice: string;
-    }
-  | {
-      readonly strategy: typeof PricingStrategy.DISTANCE_BASED;
-      readonly distanceKm: string;
-      readonly ratePerKm: string;
-    };
+export interface PricingBaseSource {
+  /**
+   * The configured row this price came from, or NULL when the route has no
+   * configuration at all.
+   *
+   * Null is an ordinary state rather than an error: a CLOSED Trip on an
+   * unconfigured route is priced at zero and still receives a complete
+   * snapshot, so the operator can correct the Tarief by hand and the
+   * dynamic components — waiting time, custom properties, the cost
+   * confirmation — keep working. See `resolveRouteBaseSource`.
+   */
+  readonly routePricingId: string | null;
+  /** "0.00" when the route is unconfigured. Never absent. */
+  readonly basePrice: string;
+}
 
 /**
  * A Custom Property this Trip carries, with everything a calculator needs.
@@ -192,7 +180,7 @@ export interface PricingCalculationContext {
 
   /**
    * The road the Trip drives, in its real direction, as the Trip spells it.
-   * Always present, whichever strategy priced the Trip.
+   * Always present, whether or not a configuration was matched for it.
    */
   readonly route: PricingRouteIdentity;
 

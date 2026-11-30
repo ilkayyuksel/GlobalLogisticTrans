@@ -179,9 +179,17 @@ export class InvoiceAuditRowDto {
     enum: Object.values(InvoiceLineMark),
     isArray: true,
     description:
-      "Why a line compared as usual is still marked yellow: no Tarief and no Fuel stated (PRICES_MISSING), the Excel marks a Combination the Trip is not (COMBINATION_ONLY_IN_EXCEL), or the Trip is a Combination the Excel does not mark — its prices compared and shown, none written (COMBINATION_ONLY_IN_TRANO). Empty when none.",
+      "Why a line compared as usual is still marked yellow: no Tarief and no Fuel stated (PRICES_MISSING), the Excel marks a Combination the Trip is not (COMBINATION_ONLY_IN_EXCEL), or the Trip is a Combination the Excel does not mark — on different planning dates its Combination prices applied (COMBINATION_ONLY_IN_TRANO_COMBINATION_PRICES), on the same date its ordinary route's prices applied, Backload and Others kept (COMBINATION_ONLY_IN_TRANO_SINGLE_ROUTE_PRICES), or the pair not certain: compared and shown, nothing written (COMBINATION_ONLY_IN_TRANO). Empty when none.",
   })
   marks!: InvoiceLineMark[];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      "Why a Combination only in Trano is left for a person to check (COMBINATION_ONLY_IN_TRANO): no unambiguous partner, the partner not on this invoice, a planning date missing, an unreliable price, no single ordinary route. Null otherwise.",
+  })
+  combinationReviewReason!: string | null;
 
   @ApiProperty({
     type: String,
@@ -240,6 +248,7 @@ export function toInvoiceAuditRowDto(
       : null,
     combination: match.combination ? { ...match.combination } : null,
     marks: [...(pricing?.marks ?? [])],
+    combinationReviewReason: pricing?.combinationReviewReason ?? null,
     matchProblem: match.problem,
     remarks: remarks
       ? {

@@ -38,7 +38,6 @@ import { RouteCostResolver } from "./route-cost.resolver";
 import { TollCalculator } from "./toll.calculator";
 import { TunnelCalculator } from "./tunnel.calculator";
 import { WaitingTimeCalculator } from "./waiting-time.calculator";
-import { PricingStrategy } from "./pricing-settings";
 
 const TRIP_ID = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
 const PRICING_ID = "9c858901-8a57-4791-81fe-4c455b099bc9";
@@ -74,7 +73,6 @@ function buildTrip(overrides: Partial<TripReadView> = {}): TripReadView {
 }
 
 const RULES: PricingRuleConfiguration = {
-  strategy: PricingStrategy.ROUTE_BASED,
   fuelPercentage: "15",
   combinationSurcharge: "75",
   overStSurcharge: "70.00",
@@ -87,7 +85,6 @@ const RULES: PricingRuleConfiguration = {
 };
 
 const BASE_SOURCE = {
-  strategy: PricingStrategy.ROUTE_BASED,
   routePricingId: ROUTE_ID,
   basePrice: "380.00",
 } as const;
@@ -124,7 +121,7 @@ const SECOND_LINE: PricingLine = {
 
 describe("PricingEngineService", () => {
   let trips: { findById: jest.Mock; findByGroupId: jest.Mock };
-  let ruleResolver: { resolve: jest.Mock; resolveDistanceRatePerKm: jest.Mock };
+  let ruleResolver: { resolve: jest.Mock };
   let componentResolver: {
     resolveBaseSource: jest.Mock;
     resolveAssignedCustomProperties: jest.Mock;
@@ -164,10 +161,9 @@ describe("PricingEngineService", () => {
     };
     ruleResolver = {
       resolve: jest.fn().mockResolvedValue(RULES),
-      resolveDistanceRatePerKm: jest.fn(),
     };
     componentResolver = {
-      resolveBaseSource: jest.fn().mockResolvedValue(BASE_SOURCE),
+      resolveBaseSource: jest.fn().mockReturnValue(BASE_SOURCE),
       resolveAssignedCustomProperties: jest.fn().mockResolvedValue([]),
       /*
        * The configured route this Trip matched, resolved ONCE and then read by
@@ -221,9 +217,8 @@ describe("PricingEngineService", () => {
       expect(ruleResolver.resolve).toHaveBeenCalledTimes(1);
       expect(componentResolver.resolveBaseSource).toHaveBeenCalledWith(
         buildTrip(),
-        RULES,
         // The match, passed in rather than looked up again: the Tarief, the
-        // distance and the tunnel must come from ONE configured row.
+        // Toll and the Tunnel must come from ONE configured row.
         null,
       );
       // The Trip itself, not just its id: the resolver needs the group and the
@@ -254,13 +249,13 @@ describe("PricingEngineService", () => {
       expect(snapshotWriter.findExistingSnapshot).not.toHaveBeenCalled();
     });
 
-    it("resolves the rules before the base source, which depends on the strategy", async () => {
+    it("resolves the rules before the base source", async () => {
       const order: string[] = [];
       ruleResolver.resolve.mockImplementation(async () => {
         order.push("rules");
         return RULES;
       });
-      componentResolver.resolveBaseSource.mockImplementation(async () => {
+      componentResolver.resolveBaseSource.mockImplementation(() => {
         order.push("baseSource");
         return BASE_SOURCE;
       });
@@ -327,9 +322,9 @@ describe("PricingEngineService", () => {
     });
 
     it("propagates missing route pricing", async () => {
-      componentResolver.resolveBaseSource.mockRejectedValue(
-        new MissingRoutePricingException("Antwerp", "Rotterdam"),
-      );
+      componentResolver.resolveBaseSource.mockImplementation(() => {
+        throw new MissingRoutePricingException("Antwerp", "Rotterdam");
+      });
 
       await expect(engine.prepareCalculation(TRIP_ID)).rejects.toBeInstanceOf(
         MissingRoutePricingException,
@@ -337,9 +332,9 @@ describe("PricingEngineService", () => {
     });
 
     it("never reports a partial context when a dependency fails", async () => {
-      componentResolver.resolveBaseSource.mockRejectedValue(
-        new MissingRoutePricingException("Antwerp", "Rotterdam"),
-      );
+      componentResolver.resolveBaseSource.mockImplementation(() => {
+        throw new MissingRoutePricingException("Antwerp", "Rotterdam");
+      });
 
       await expect(engine.prepareCalculation(TRIP_ID)).rejects.toBeDefined();
       expect(logger.log).not.toHaveBeenCalledWith(
@@ -384,15 +379,11 @@ describe("PricingEngineService", () => {
     });
 
     /**
-     * A Trip runs one route however its base price is derived, so route
-     * identity is read off the Trip and never off the strategy's base source.
+     * The route identity is read off the Trip, never off the base source —
+     * also when no configuration matched and the Trip prices at zero.
      */
-    it("exposes the route under Distance-Based Pricing too", async () => {
-      componentResolver.resolveBaseSource.mockResolvedValue({
-        strategy: PricingStrategy.DISTANCE_BASED,
-        distanceKm: "132.50",
-        ratePerKm: "1.85",
-      });
+    it("exposes the route when no configuration matched", async () => {
+      componentResolver.resolveBaseSource.mockReturnValue({ routePricingId: null, basePrice: "0.00" });
 
       const { context } = await engine.prepareCalculation(TRIP_ID);
 
@@ -475,13 +466,9 @@ describe("PricingEngineService", () => {
     });
 
     it("carries a null departure through for a Trip with no terminal", async () => {
-      // trip.terminal is nullable; a distance-priced Trip may have none.
+      // trip.terminal is nullable; such a Trip matches no route and prices at zero.
       trips.findById.mockResolvedValue(buildTrip({ terminal: null }));
-      componentResolver.resolveBaseSource.mockResolvedValue({
-        strategy: PricingStrategy.DISTANCE_BASED,
-        distanceKm: "132.50",
-        ratePerKm: "1.85",
-      });
+      componentResolver.resolveBaseSource.mockReturnValue({ routePricingId: null, basePrice: "0.00" });
 
       const { context } = await engine.prepareCalculation(TRIP_ID);
 
@@ -796,7 +783,6 @@ describe("PricingEngineService", () => {
       expect(logged).not.toContain("380.00");
       expect(logged).not.toContain("35.00");
       expect(logged).not.toContain("75");
-      expect(logged).toContain(PricingStrategy.ROUTE_BASED);
     });
   });
 
@@ -882,9 +868,9 @@ describe("PricingEngineService", () => {
     });
 
     it("runs no step when the route is not configured", async () => {
-      componentResolver.resolveBaseSource.mockRejectedValue(
-        new MissingRoutePricingException("Antwerp", "Rotterdam"),
-      );
+      componentResolver.resolveBaseSource.mockImplementation(() => {
+        throw new MissingRoutePricingException("Antwerp", "Rotterdam");
+      });
 
       await expect(engine.calculate(TRIP_ID)).rejects.toBeInstanceOf(
         MissingRoutePricingException,
@@ -912,7 +898,6 @@ describe("PricingEngineService", () => {
         "Pricing calculation produced lines",
         {
           tripId: TRIP_ID,
-          strategy: PricingStrategy.ROUTE_BASED,
           lineCount: 1,
           components: [PricingComponentCode.BASE_PRICE],
         },
@@ -1890,7 +1875,7 @@ describe("PricingEngineService", () => {
     it("uses the configuration current at reprocess time", async () => {
       // A real calculator, so a changed base price actually reaches the line.
       snapshotWriter.findExistingSnapshot.mockResolvedValue(EXISTING_SNAPSHOT);
-      componentResolver.resolveBaseSource.mockResolvedValue({
+      componentResolver.resolveBaseSource.mockReturnValue({
         ...BASE_SOURCE,
         basePrice: "400.00",
       });

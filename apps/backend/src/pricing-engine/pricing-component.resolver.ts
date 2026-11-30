@@ -29,14 +29,12 @@ import {
   pricingPartnerOf,
   type PricingPairBasis,
 } from "./combination-leg";
-import { MissingTripPricingInputException } from "./exceptions/pricing-engine.exceptions";
 import {
   PricingBaseSource,
   PricingCustomPropertyInput,
   PricingOverStInput,
   PricingRuleConfiguration,
 } from "./pricing-calculation-context";
-import { PricingStrategy } from "./pricing-settings";
 import { manualRouteChoiceFor } from "../trip-pricing/manual-route-choice";
 import { chooseManualRoute, NO_ROUTE_CHOICES, type RouteChoices } from "./manual-route-selection";
 
@@ -48,7 +46,6 @@ import { chooseManualRoute, NO_ROUTE_CHOICES, type RouteChoices } from "./manual
  * zero), and the operator can override the Tarief afterwards.
  */
 const UNCONFIGURED_ROUTE_BASE = {
-  strategy: PricingStrategy.ROUTE_BASED,
   routePricingId: null,
   basePrice: "0.00",
 } as const;
@@ -82,7 +79,6 @@ export interface MatchedRouteConfiguration {
   /** The Over ST this Trip owes on top, or null — see `combination-over-st.ts`. */
   readonly overSt: PricingOverStInput | null;
 }
-import { PricingRuleResolver } from "./pricing-rule.resolver";
 import { decideOverSt, pricingRoadOf } from "./combination-over-st";
 import type { PricingRouteMatchTrace } from "./pricing-calculation-context";
 import {
@@ -131,7 +127,6 @@ export class PricingComponentResolver {
     private readonly tripCustomProperties: TripCustomPropertyReadService,
     private readonly customPropertyService: CustomPropertyService,
     private readonly trips: TripReadService,
-    private readonly ruleResolver: PricingRuleResolver,
     private readonly tarCharges: TarChargeReadRepository,
     private readonly logger: AppLoggerService,
   ) {
@@ -139,32 +134,19 @@ export class PricingComponentResolver {
   }
 
   /**
-   * Selects the base-price source dictated by the active strategy.
-   *
-   * Each strategy needs a different Trip input, so a Trip that is priceable
-   * under one may be unpriceable under the other. That is reported as a
-   * validation failure naming the missing input rather than silently producing
-   * a base price of zero.
-   */
-  /**
-   * The base price this Trip prices against.
+   * The base price this Trip prices against: its matched route's price.
    *
    * `matchedRoute` is the configuration the caller already matched for this
    * Trip — passed in rather than looked up again, so the Tarief, the toll and
-   * the tunnel cannot come from different rows. Route-Based pricing reads it;
-   * Distance-Based pricing ignores it, because a Trip priced by distance prices
-   * against its own kilometres and the configured rate.
+   * the tunnel cannot come from different rows. Route-based pricing is the only
+   * pricing (owner, November 2026): no distance is read, and a route that
+   * matched nothing prices at zero rather than on an estimate.
    */
-  async resolveBaseSource(
+  resolveBaseSource(
     trip: TripReadView,
-    rules: PricingRuleConfiguration,
     matchedRoute: MatchedRouteConfiguration | null,
-  ): Promise<PricingBaseSource> {
-    if (rules.strategy === PricingStrategy.ROUTE_BASED) {
-      return this.resolveRouteBaseSource(trip, matchedRoute);
-    }
-
-    return this.resolveDistanceBaseSource(trip);
+  ): PricingBaseSource {
+    return this.resolveRouteBaseSource(trip, matchedRoute);
   }
 
   /**
@@ -782,13 +764,13 @@ export class PricingComponentResolver {
   }
 
   /**
-   * Route-Based Pricing: the base price is the configured price of the
+   * The base price is the configured price of the
    * terminal-to-destination route.
    */
-  private async resolveRouteBaseSource(
+  private resolveRouteBaseSource(
     trip: TripReadView,
     matchedRoute: MatchedRouteConfiguration | null,
-  ): Promise<PricingBaseSource> {
+  ): PricingBaseSource {
     /*
      * ── AN UNCONFIGURED ROUTE IS NOT A FAILURE ──────────────────────────────
      * It used to raise MissingRoutePricingException, which meant no snapshot was
@@ -822,46 +804,8 @@ export class PricingComponentResolver {
     // The route itself is not repeated here: the match was made on this Trip's
     // departure and destination, and the context already carries them.
     return {
-      strategy: PricingStrategy.ROUTE_BASED,
       routePricingId: matchedRoute.routePricingId,
       basePrice: matchedRoute.basePrice,
     };
-  }
-
-  /**
-   * Distance-Based Pricing: the base price is derived from the Trip's manually
-   * entered distance and the configured rate. Both are resolved here; the
-   * multiplication belongs to the calculation phase.
-   */
-  private async resolveDistanceBaseSource(
-    trip: TripReadView,
-  ): Promise<PricingBaseSource> {
-    if (trip.distanceKm === null) {
-      this.rejectMissingInput(
-        trip.id,
-        "distance",
-        PricingStrategy.DISTANCE_BASED,
-      );
-    }
-
-    return {
-      strategy: PricingStrategy.DISTANCE_BASED,
-      distanceKm: trip.distanceKm,
-      ratePerKm: await this.ruleResolver.resolveDistanceRatePerKm(),
-    };
-  }
-
-  private rejectMissingInput(
-    tripId: string,
-    missingInput: string,
-    strategy: PricingStrategy,
-  ): never {
-    this.logger.warn("Trip is missing an input the active strategy requires", {
-      tripId,
-      missingInput,
-      strategy,
-    });
-
-    throw new MissingTripPricingInputException(tripId, missingInput, strategy);
   }
 }

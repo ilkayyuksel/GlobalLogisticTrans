@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
 import { SettingValueType } from "@prisma/client";
 
 /**
@@ -12,6 +12,15 @@ import { SettingValueType } from "@prisma/client";
 export class SettingNotFoundException extends NotFoundException {
   constructor(category: string, key: string) {
     super(`Setting "${key}" does not exist in category "${category}".`);
+  }
+}
+
+/** A setting nothing reads any more, which may therefore not be set again. */
+export class RetiredSettingException extends ConflictException {
+  constructor(category: string, key: string) {
+    super(
+      `Setting "${category}.${key}" is retired: Trano prices on configured routes only, so it can no longer be created or changed.`,
+    );
   }
 }
 

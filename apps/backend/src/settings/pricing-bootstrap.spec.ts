@@ -96,7 +96,6 @@ describe("the pricing settings catalog", () => {
 
   /** The verified working configuration, transcribed rather than invented. */
   it.each([
-    ["PRICING_STRATEGY", "ROUTE_BASED"],
     ["FUEL_PERCENTAGE", "15"],
     ["COMBINATION_SURCHARGE", "50.00"],
     ["OVER_ST_SURCHARGE", "70.00"],
@@ -104,7 +103,6 @@ describe("the pricing settings catalog", () => {
     ["WAITING_TIME_THRESHOLD_MINUTES", "150"],
     ["WAITING_TIME_BLOCK_MINUTES", "15"],
     ["WAITING_TIME_BLOCK_PRICE", "13.75"],
-    ["DISTANCE_RATE_PER_KM", "2.75"],
     ["PRICING_RULE_VERSION", "2026.1"],
   ])("proposes %s = %s", (key, value) => {
     expect(
@@ -253,9 +251,19 @@ describe("PricingBootstrapService", () => {
       );
       expect(settings.upsert).toHaveBeenCalledWith(
         PRICING_CATEGORY,
-        "PRICING_STRATEGY",
-        { value: "ROUTE_BASED" },
+        "FUEL_PERCENTAGE",
+        { value: "15" },
       );
+    });
+
+    /* Route-based pricing only (owner, November 2026): nothing retired is ever proposed. */
+    it("never creates a retired distance-pricing setting", async () => {
+      await service.apply();
+
+      const created = settings.upsert.mock.calls.map(([, key]: [string, string]) => key);
+
+      expect(created).not.toContain("PRICING_STRATEGY");
+      expect(created).not.toContain("DISTANCE_RATE_PER_KM");
     });
 
     /** Resolved from THIS database, by name, never carried in the code. */

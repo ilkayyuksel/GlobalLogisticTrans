@@ -3,7 +3,6 @@ import { TripStatus } from "@prisma/client";
 import { AppLoggerService } from "../logger/app-logger.service";
 import { waitingWindowMinutes } from "../trips/waiting-window";
 import { PricingCalculationContext } from "./pricing-calculation-context";
-import { PricingStrategy } from "./pricing-settings";
 import { WaitingTimeCalculator } from "./waiting-time.calculator";
 
 /**
@@ -42,12 +41,10 @@ function contextFor(waitingTimeMinutes: number): PricingCalculationContext {
     route: { departure: "DP World Antwerp Gateway", destination: "Bousbecque" },
     routeMatch: { routePricingId: "route-1", method: "EXACT", combinationRouteGroupId: null, combinationMatch: null, selection: "AUTOMATIC", legs: [] },
     baseSource: {
-      strategy: PricingStrategy.ROUTE_BASED,
       routePricingId: "route-1",
       basePrice: "450.00",
     },
     rules: {
-      strategy: PricingStrategy.ROUTE_BASED,
       fuelPercentage: "15",
       combinationSurcharge: "75",
       overStSurcharge: "70.00",

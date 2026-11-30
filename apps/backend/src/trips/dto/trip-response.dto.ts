@@ -21,8 +21,9 @@ import { DISTANCE_DECIMAL_PLACES } from "./create-trip.dto";
  *
  * `distanceKm` is serialised as a fixed-precision string, not a JSON number.
  * The column is NUMERIC(8,2); rendering it as a float would reintroduce the
- * binary rounding the decimal type exists to avoid, which matters because
- * Distance-Based Pricing will read this value.
+ * binary rounding the decimal type exists to avoid. It is recorded for
+ * information only: no price is ever derived from it (route-based pricing
+ * only, owner, November 2026).
  *
  * `parserMetadata` is deliberately not exposed. It is diagnostics-only, no
  * business decision may read from it, and this phase has no parser to fill it.

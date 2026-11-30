@@ -68,7 +68,14 @@ const nl = {
   "invoiceAudit.status.costLine": "EC-regel",
   "invoiceAudit.status.costLineUnresolved": "EC-regel niet herkend",
   "invoiceAudit.bookingCorrected": "Booking gecorrigeerd",
-  "invoiceAudit.combinationOnlyInTrano": "COMBI IN TRANO, MAAR NIET IN EUCON",
+  "invoiceAudit.combinationOnlyInTrano": "COMBI IN TRANO, MAAR NIET IN EUCON — MANUELE CONTROLE",
+  "invoiceAudit.combinationOnlyInTrano.review": "Geen prijs naar Excel geschreven.",
+  "invoiceAudit.combinationOnlyInTrano.combinationPrices": "COMBI IN TRANO, NIET IN EUCON — COMBI-PRIJZEN TOEGEPAST",
+  "invoiceAudit.combinationOnlyInTrano.combinationPricesDetail":
+    "Trano registreert beide ritten als combi en hun planningsdatums verschillen: de combi-prijzen van Trano zijn toegepast.",
+  "invoiceAudit.combinationOnlyInTrano.singleRoutePrices": "COMBI IN TRANO, ZELFDE PLANNINGSDATUM — ENKELVOUDIGE ROUTEPRIJZEN TOEGEPAST",
+  "invoiceAudit.combinationOnlyInTrano.singleRoutePricesDetail":
+    "Trano registreert beide ritten als combi, maar met dezelfde planningsdatum: de gewone routeprijzen zijn gecontroleerd. Backload en Others zijn bewust niet aangepast.",
   "invoiceAudit.bookingCorrected.detail": "Op de factuur:",
   "invoiceAudit.combination.RECOGNISED": "Combinatie herkend",
   "invoiceAudit.combination.GEEN_COMBI": "GEEN COMBI, Backload verwijderd",
@@ -1387,7 +1394,14 @@ const tr: Translations = {
   "invoiceAudit.status.costLine": "EC satırı",
   "invoiceAudit.status.costLineUnresolved": "EC satırı tanınmadı",
   "invoiceAudit.bookingCorrected": "Booking düzeltildi",
-  "invoiceAudit.combinationOnlyInTrano": "COMBI IN TRANO, MAAR NIET IN EUCON",
+  "invoiceAudit.combinationOnlyInTrano": "COMBI IN TRANO, MAAR NIET IN EUCON — MANUELE CONTROLE",
+  "invoiceAudit.combinationOnlyInTrano.review": "Excel'e fiyat yazılmadı.",
+  "invoiceAudit.combinationOnlyInTrano.combinationPrices": "COMBI IN TRANO, NIET IN EUCON — COMBI-PRIJZEN TOEGEPAST",
+  "invoiceAudit.combinationOnlyInTrano.combinationPricesDetail":
+    "Trano her iki seferi kombi olarak kaydediyor ve planlama tarihleri farklı: Trano'nun kombi fiyatları uygulandı.",
+  "invoiceAudit.combinationOnlyInTrano.singleRoutePrices": "COMBI IN TRANO, ZELFDE PLANNINGSDATUM — ENKELVOUDIGE ROUTEPRIJZEN TOEGEPAST",
+  "invoiceAudit.combinationOnlyInTrano.singleRoutePricesDetail":
+    "Trano her iki seferi kombi olarak kaydediyor, ancak planlama tarihi aynı: normal rota fiyatları kontrol edildi. Backload ve Others bilerek değiştirilmedi.",
   "invoiceAudit.bookingCorrected.detail": "Faturada:",
   "invoiceAudit.combination.RECOGNISED": "Kombinasyon tanındı",
   "invoiceAudit.combination.GEEN_COMBI": "Kombinasyon değil, Backload kaldırıldı",

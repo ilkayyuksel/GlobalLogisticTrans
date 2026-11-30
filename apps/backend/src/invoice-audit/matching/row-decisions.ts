@@ -88,8 +88,15 @@ export interface PartialCandidates {
  *
  * ── ONE TRIP OR NONE ────────────────────────────────────────────────────────
  * Exactly one remaining Trip answers MATCHED (CLOSED) or NOT_FINISHED, with the
- * one value that differs corrected to the Trip's own — when the Trip has one. Two or more are
- * AMBIGUOUS and nothing is chosen, whichever pairs of values they share.
+ * one value that differs corrected to the Trip's own — when the Trip has one.
+ *
+ * ── SEVERAL: THE BOOKING NUMBER DECIDES (owner, November 2026) ──────────────
+ * Two or more remaining Trips are settled by the line's own booking number:
+ * when exactly ONE of them holds it — compared exactly, as every booking in
+ * this matching is — that Trip is the line's, and its container and date are
+ * written over the line's where they differ (`toBookingDecidedCorrection`).
+ * The container never outvotes the booking. No such Trip, or several: still
+ * AMBIGUOUS, and nothing is chosen.
  */
 export function decideByTwoValues(
   row: InvoiceSheetRow,
@@ -104,7 +111,7 @@ export function decideByTwoValues(
   const free = all.filter((trip) => !claimedExactly.has(trip.id));
 
   if (free.length > 1) {
-    return decided(InvoiceRowStatus.AMBIGUOUS, null, free);
+    return decideByOwnBooking(row, free);
   }
 
   if (free.length === 0) {
@@ -118,6 +125,50 @@ export function decideByTwoValues(
   }
 
   return { ...decided(InvoiceRowStatus.MATCHED, only, [only]), ...toCorrection(row, only, partial) };
+}
+
+/** Several Trips share two values: the one holding the line's own booking, or none. */
+function decideByOwnBooking(row: InvoiceSheetRow, candidates: readonly Trip[]): RowDecision {
+  const ownBooking = candidates.filter((trip) => row.bookingNumber !== "" && trip.bookingNumber === row.bookingNumber);
+
+  if (ownBooking.length !== 1) {
+    return decided(InvoiceRowStatus.AMBIGUOUS, null, candidates);
+  }
+
+  const [trip] = ownBooking;
+
+  if (trip.status !== TripStatus.CLOSED) {
+    return decided(InvoiceRowStatus.NOT_FINISHED, null, [trip]);
+  }
+
+  return { ...decided(InvoiceRowStatus.MATCHED, trip, [trip]), ...toBookingDecidedCorrection(row, trip) };
+}
+
+/**
+ * The line's container and date, each corrected to the chosen Trip's where it
+ * differs — the container it holds, and the planning date the candidates are
+ * described by (`describeTrip`). The booking is the line's own and is never
+ * touched; a value the Trip does not hold is left as written. Only the
+ * workbook's cells change, never the Trip.
+ */
+function toBookingDecidedCorrection(
+  row: InvoiceSheetRow,
+  trip: Trip,
+): Pick<RowDecision, "containerCorrection" | "bookingCorrection" | "dateCorrection"> {
+  const container = trip.containerNumber?.trim() ? trip.containerNumber : null;
+  const tripDate = trip.planningDate ? toIsoDate(trip.planningDate) : null;
+
+  return {
+    containerCorrection:
+      container !== null && normalizeContainerNumber(container) !== row.normalizedContainerNumber
+        ? { invoiceContainerNumber: row.containerNumber, tripContainerNumber: container }
+        : null,
+    bookingCorrection: null,
+    dateCorrection:
+      tripDate !== null && tripDate !== row.planningDate
+        ? { invoicePlanningDate: row.planningDate, tripPlanningDate: tripDate }
+        : null,
+  };
 }
 
 /**

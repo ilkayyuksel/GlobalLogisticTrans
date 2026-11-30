@@ -4,6 +4,7 @@ import { AppLoggerService } from "../logger/app-logger.service";
 import { ListSettingsQueryDto } from "./dto/list-settings-query.dto";
 import {
   InvalidSettingValueException,
+  RetiredSettingException,
   SettingNotFoundException,
 } from "./exceptions/setting.exceptions";
 import { SettingsRepository } from "./settings.repository";
@@ -148,6 +149,35 @@ describe("SettingsService", () => {
     });
   });
 
+  /*
+   * Distance-based pricing is retired (owner, November 2026): its two settings
+   * can be neither changed nor created again, so nothing can switch it back on.
+   */
+  describe("retired settings", () => {
+    it.each([
+      ["PRICING_STRATEGY", "DISTANCE_BASED"],
+      ["PRICING_STRATEGY", "ROUTE_BASED"],
+      ["DISTANCE_RATE_PER_KM", "2.75"],
+    ])("refuses to change PRICING.%s, whatever the value (%s)", async (key, value) => {
+      repository.findByCategoryAndKey.mockResolvedValue(buildSetting({ category: "PRICING", key }));
+
+      await expect(service.update("PRICING", key, { value })).rejects.toThrow(RetiredSettingException);
+      expect(repository.updateValue).not.toHaveBeenCalled();
+    });
+
+    it.each(["PRICING_STRATEGY", "DISTANCE_RATE_PER_KM"])("refuses to create PRICING.%s", async (key) => {
+      repository.findByCategoryAndKey.mockResolvedValue(null);
+
+      await expect(service.upsert("PRICING", key, { value: "1" })).rejects.toThrow(RetiredSettingException);
+    });
+
+    it("still lists a retired row an existing database holds, as history", async () => {
+      repository.findMany.mockResolvedValue([buildSetting({ category: "PRICING", key: "PRICING_STRATEGY", isActive: false })]);
+
+      expect((await service.findAll(query())).map((setting) => setting.key)).toEqual(["PRICING_STRATEGY"]);
+    });
+  });
+
   describe("update", () => {
     it("persists a value that matches the configured type", async () => {
       const setting = buildSetting();
@@ -226,7 +256,6 @@ describe("SettingsService", () => {
         const AMOUNT_KEYS = [
           "FUEL_PERCENTAGE",
           "COMBINATION_SURCHARGE",
-          "DISTANCE_RATE_PER_KM",
           "WAITING_TIME_BLOCK_PRICE",
         ];
 

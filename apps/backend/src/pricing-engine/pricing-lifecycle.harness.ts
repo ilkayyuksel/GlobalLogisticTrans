@@ -52,7 +52,6 @@ import { isHeldByAnother, type TarHolder } from "./tar-charge-holders";
 import { TarChargeSettlement } from "./tar-charge-settlement";
 import { AutomaticTarAlreadyChargedException, TarChargeGuard } from "./tar-charge-guard";
 import { PricingRuleResolver } from "./pricing-rule.resolver";
-import { PricingStrategy } from "./pricing-settings";
 import { PricingSnapshotWriter } from "./pricing-snapshot.writer";
 import { RouteCostResolver } from "./route-cost.resolver";
 import { TollCalculator } from "./toll.calculator";
@@ -94,7 +93,6 @@ export const CONFIGURED_BASE_PRICE = "200.00";
 const TAR_ID = "b36469b0-37ec-40ba-81da-9bc272e05d60";
 
 const RULES = {
-  strategy: PricingStrategy.ROUTE_BASED,
   fuelPercentage: "15",
   combinationSurcharge: "50.00",
   overStSurcharge: "70.00",
@@ -653,7 +651,6 @@ export function buildPricingLifecycle() {
     } as never),
     customPropertyCatalog,
     tripRead,
-    ruleResolver,
     tarCharges as unknown as TarChargeReadRepository,
     logger,
   );

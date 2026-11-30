@@ -7,7 +7,6 @@ import {
   PricingRouteCostInput,
 } from "./pricing-calculation-context";
 import { PricingCalculationStep, PricingComponentCode } from "./pricing-line";
-import { PricingStrategy } from "./pricing-settings";
 import { TOLL_CALCULATION_ORDER, TollCalculator } from "./toll.calculator";
 
 const TRIP_ID = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
@@ -65,12 +64,10 @@ function buildContext(
     route: { departure: "MSC PSA European Terminal", destination: "Rotterdam" },
     routeMatch: { routePricingId: "route-1", method: "EXACT", combinationRouteGroupId: null, combinationMatch: null, selection: "AUTOMATIC", legs: [] },
     baseSource: {
-      strategy: PricingStrategy.ROUTE_BASED,
       routePricingId: "route-1",
       basePrice: "380.00",
     },
     rules: {
-      strategy: PricingStrategy.ROUTE_BASED,
       fuelPercentage: "15",
       combinationSurcharge: "75",
       overStSurcharge: "70.00",

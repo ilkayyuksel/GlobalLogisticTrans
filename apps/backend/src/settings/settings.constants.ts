@@ -22,7 +22,7 @@ export type SettingCategory = (typeof SETTING_CATEGORIES)[number];
 /**
  * Keys are addressed through the URL, so the accepted character set is kept
  * deliberately narrow. Existing keys use SCREAMING_SNAKE_CASE
- * (FUEL_PERCENTAGE, PRICING_STRATEGY), but dots and dashes are permitted for
+ * (FUEL_PERCENTAGE, PRICING_RULE_VERSION), but dots and dashes are permitted for
  * namespaced keys a future module may introduce.
  */
 export const SETTING_KEY_PATTERN = /^[A-Za-z0-9_.-]+$/;

@@ -66,7 +66,7 @@ const NO_WAITING_TIME_MINUTES = 0;
  * the order changes the result. Adding a component means adding a step to that
  * list; no existing step and no line of this service changes.
  *
- * Monetary values are never logged. Only identifiers, the strategy, Setting
+ * Monetary values are never logged. Only identifiers, the route match, Setting
  * KEYS, line counts and timings appear in the log.
  */
 @Injectable()
@@ -122,7 +122,6 @@ export class PricingEngineService {
 
     this.logger.log("Pricing calculation produced lines", {
       tripId,
-      strategy: preparation.context.rules.strategy,
       lineCount: lines.length,
       components: lines.map((line) => line.component),
     });
@@ -259,8 +258,8 @@ export class PricingEngineService {
    * against which configuration, without producing an amount.
    *
    * Inputs are resolved in dependency order — the Trip first, because its
-   * status decides whether anything else is worth loading; then the rules,
-   * because the strategy decides which Trip inputs matter; then the per-Trip
+   * status decides whether anything else is worth loading; then the rules;
+   * then the per-Trip
    * inputs — base source, assigned properties, route costs. A failure at any
    * step aborts before the later, more expensive lookups run.
    */
@@ -279,8 +278,8 @@ export class PricingEngineService {
     const rules = await this.ruleResolver.resolve();
 
     /*
-     * The route is read straight off the Trip and does not depend on the
-     * strategy: a Trip runs one route however its base price is derived. It is
+     * The route is read straight off the Trip: every component it prices —
+     * Tarief, Toll, Tunnel — comes from the configuration matched for it. It is
      * the road in its real driving direction — terminal → city for a delivery,
      * city → terminal for a collection — the same road the matcher compares.
      *
@@ -308,9 +307,8 @@ export class PricingEngineService {
     const selection = await this.componentResolver.resolveRouteSelection(trip, choices);
     const matchedRoute = selection.route;
 
-    const baseSource = await this.componentResolver.resolveBaseSource(
+    const baseSource = this.componentResolver.resolveBaseSource(
       trip,
-      rules,
       matchedRoute,
     );
     const assignedCustomProperties =
@@ -370,7 +368,6 @@ export class PricingEngineService {
 
     this.logger.log("Pricing calculation finished", {
       tripId,
-      strategy: rules.strategy,
       isCombination: context.isCombination,
       isReprocess: existingSnapshot !== null,
       routeMatch: selection.trace.method,

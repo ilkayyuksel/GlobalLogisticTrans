@@ -7,14 +7,11 @@ import { RoutePricingService } from "../route-pricing/route-pricing.service";
 import { CustomPropertyService } from "../custom-properties/custom-property.service";
 import { TripCustomPropertyReadService } from "../trip-custom-properties/trip-custom-property-read.service";
 import { TripReadService, TripReadView } from "../trips/trip-read.service";
-import { MissingTripPricingInputException } from "./exceptions/pricing-engine.exceptions";
 import {
   PricingBaseSource,
   PricingRuleConfiguration,
 } from "./pricing-calculation-context";
 import { PricingComponentResolver } from "./pricing-component.resolver";
-import { PricingRuleResolver } from "./pricing-rule.resolver";
-import { PricingStrategy } from "./pricing-settings";
 
 const TRIP_ID = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
 
@@ -60,7 +57,6 @@ function buildRules(
   overrides: Partial<PricingRuleConfiguration> = {},
 ): PricingRuleConfiguration {
   return {
-    strategy: PricingStrategy.ROUTE_BASED,
     fuelPercentage: "15",
     combinationSurcharge: "75",
     overStSurcharge: "70.00",
@@ -112,7 +108,6 @@ describe("PricingComponentResolver", () => {
   let routePricingService: { findAllOrdinary: jest.Mock };
   let combinationPricing: { findAll: jest.Mock };
   let tripCustomProperties: { findByTripId: jest.Mock };
-  let ruleResolver: { resolveDistanceRatePerKm: jest.Mock };
   let customPropertyService: { findById: jest.Mock };
   let trips: { findByGroupId: jest.Mock };
   let logger: { setContext: jest.Mock; log: jest.Mock; warn: jest.Mock };
@@ -139,9 +134,6 @@ describe("PricingComponentResolver", () => {
     trips = {
       findByGroupId: jest.fn().mockResolvedValue([]),
     };
-    ruleResolver = {
-      resolveDistanceRatePerKm: jest.fn().mockResolvedValue("1.85"),
-    };
     logger = { setContext: jest.fn(), log: jest.fn(), warn: jest.fn() };
     // Nothing has been charged today unless a test says otherwise.
     tarCharges = { hasBeenChargedToday: jest.fn().mockResolvedValue(false) };
@@ -152,7 +144,6 @@ describe("PricingComponentResolver", () => {
       tripCustomProperties as unknown as TripCustomPropertyReadService,
       customPropertyService as unknown as CustomPropertyService,
       trips as unknown as TripReadService,
-      ruleResolver as unknown as PricingRuleResolver,
       tarCharges as never,
       logger as unknown as AppLoggerService,
     );
@@ -168,15 +159,8 @@ describe("PricingComponentResolver", () => {
      * road may be configured twice, as an ordinary route and as a leg of a
      * Combination, and separate lookups could match different rows.
      */
-    async function priceRouteBased(
-      trip = buildTrip(),
-      rules = buildRules(),
-    ): Promise<PricingBaseSource> {
-      return resolver.resolveBaseSource(
-        trip,
-        rules,
-        (await resolver.resolveRouteSelection(trip)).route,
-      );
+    async function priceRouteBased(trip = buildTrip()): Promise<PricingBaseSource> {
+      return resolver.resolveBaseSource(trip, (await resolver.resolveRouteSelection(trip)).route);
     }
 
     /** An ordinary Trip is priced against the ORDINARY configurations only. */
@@ -191,7 +175,6 @@ describe("PricingComponentResolver", () => {
       const source = await priceRouteBased();
 
       expect(source).toEqual({
-        strategy: PricingStrategy.ROUTE_BASED,
         routePricingId: ROUTE_ID,
         basePrice: "380.00",
       });
@@ -226,7 +209,6 @@ describe("PricingComponentResolver", () => {
       const source = await priceRouteBased();
 
       expect(source).toEqual({
-        strategy: PricingStrategy.ROUTE_BASED,
         routePricingId: null,
         basePrice: "0.00",
       });
@@ -261,10 +243,17 @@ describe("PricingComponentResolver", () => {
       );
     });
 
-    it("never reads the distance rate", async () => {
-      await priceRouteBased();
+    /*
+     * Route-based pricing is the only pricing (owner, November 2026): a Trip
+     * whose distance is known but whose route matched nothing still prices at
+     * zero — the kilometres are never a fallback.
+     */
+    it("never falls back to the Trip's distance when no route matched", async () => {
+      routePricingService.findAllOrdinary.mockResolvedValue([]);
 
-      expect(ruleResolver.resolveDistanceRatePerKm).not.toHaveBeenCalled();
+      const source = await priceRouteBased(buildTrip({ distanceKm: "132.50" }));
+
+      expect(source).toEqual({ routePricingId: null, basePrice: "0.00" });
     });
   });
 
@@ -886,66 +875,6 @@ describe("PricingComponentResolver", () => {
     });
   });
 
-  describe("distance-based base source", () => {
-    const distanceRules = buildRules({
-      strategy: PricingStrategy.DISTANCE_BASED,
-    });
-
-    it("returns the Trip distance and the configured rate, unmultiplied", async () => {
-      const source = await resolver.resolveBaseSource(
-        buildTrip({ distanceKm: "132.50" }),
-        distanceRules,
-        null,
-      );
-
-      // 132.50 x 1.85 is the calculation phase's job, not this resolver's.
-      expect(source).toEqual({
-        strategy: PricingStrategy.DISTANCE_BASED,
-        distanceKm: "132.50",
-        ratePerKm: "1.85",
-      });
-    });
-
-    it("fails when the Trip has no distance", async () => {
-      await expect(
-        resolver.resolveBaseSource(buildTrip(), distanceRules, null),
-      ).rejects.toBeInstanceOf(MissingTripPricingInputException);
-    });
-
-    it("accepts a zero distance, which is a value rather than an absence", async () => {
-      const source = await resolver.resolveBaseSource(
-        buildTrip({ distanceKm: "0.00" }),
-        distanceRules,
-        null,
-      );
-
-      expect(source).toMatchObject({ distanceKm: "0.00" });
-    });
-
-    it("never reads route pricing", async () => {
-      await resolver.resolveBaseSource(
-        buildTrip({ distanceKm: "10.00" }),
-        distanceRules,
-        null,
-      );
-
-      expect(routePricingService.findAllOrdinary).not.toHaveBeenCalled();
-    });
-
-    it("propagates a missing distance-rate setting", async () => {
-      const failure = new Error("missing rate");
-      ruleResolver.resolveDistanceRatePerKm.mockRejectedValue(failure);
-
-      await expect(
-        resolver.resolveBaseSource(
-          buildTrip({ distanceKm: "10.00" }),
-          distanceRules,
-          null,
-        ),
-      ).rejects.toBe(failure);
-    });
-  });
-
   /**
    * The Engine prices what a Trip CARRIES, not what the catalog offers. Reading
    * the catalog would have charged every Trip for every configured property.
@@ -1242,7 +1171,6 @@ describe("PricingComponentResolver", () => {
         "tripCustomProperties",
         "customPropertyService",
         "trips",
-        "ruleResolver",
         // The same-day TAR check. Read-only by construction — see
         // `tar-charge-read.repository.spec.ts`, which pins that it exposes no
         // create, update or delete, and that it selects an id and nothing else.

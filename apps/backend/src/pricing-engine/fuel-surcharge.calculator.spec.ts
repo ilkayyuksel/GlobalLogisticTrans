@@ -7,7 +7,6 @@ import {
 } from "./fuel-surcharge.calculator";
 import { PricingCalculationContext } from "./pricing-calculation-context";
 import { PricingComponentCode, PricingLine } from "./pricing-line";
-import { PricingStrategy } from "./pricing-settings";
 
 const TRIP_ID = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
 
@@ -22,12 +21,10 @@ function buildContext(fuelPercentage = "15"): PricingCalculationContext {
     route: { departure: "DP World Antwerp Gateway", destination: "Bousbecque" },
     routeMatch: { routePricingId: "route-1", method: "EXACT", combinationRouteGroupId: null, combinationMatch: null, selection: "AUTOMATIC", legs: [] },
     baseSource: {
-      strategy: PricingStrategy.ROUTE_BASED,
       routePricingId: "route-1",
       basePrice: "450.00",
     },
     rules: {
-      strategy: PricingStrategy.ROUTE_BASED,
       fuelPercentage,
       combinationSurcharge: "75",
       overStSurcharge: "70.00",

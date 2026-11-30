@@ -61,16 +61,16 @@ export function InvoiceRowNotes({ row }: { row: InvoiceAuditRow }) {
     );
   }
 
-  /*
-   * The Trip is a Combination the Excel does not mark as one: Trano's prices
-   * are shown beside the Excel's and none of them is written. Said on this line
-   * only — never for the opposite case, handled as it always was.
-   */
-  if ((row.marks ?? []).includes("COMBINATION_ONLY_IN_TRANO")) {
+  const tranoOnly = tranoOnlyCombinationNote(row);
+
+  if (tranoOnly !== null) {
     notes.push(
-      <span key="combination-in-trano" className={`${NOTE} border-warning/40 bg-warning/10 text-warning`}>
-        <span aria-hidden="true">⚠</span>
-        {t("invoiceAudit.combinationOnlyInTrano")}
+      <span key="combination-in-trano" className="inline-flex flex-wrap items-center gap-1">
+        <span className={`${NOTE} border-warning/40 bg-warning/10 text-warning`}>
+          <span aria-hidden="true">⚠</span>
+          {t(tranoOnly.labelKey)}
+        </span>
+        <span className="text-xs text-secondary">{tranoOnly.detail ?? t(tranoOnly.detailKey)}</span>
       </span>,
     );
   }
@@ -100,6 +100,44 @@ export function InvoiceRowNotes({ row }: { row: InvoiceAuditRow }) {
   }
 
   return notes.length > 0 ? <div className="mt-1 flex flex-wrap gap-1">{notes}</div> : null;
+}
+
+/**
+ * A Combination in Trano the Excel does not mark (owner, November 2026): which
+ * of the three paths the backend took, in the owner's words, and why. Only on
+ * these lines — never for the opposite case, handled as it always was.
+ */
+function tranoOnlyCombinationNote(
+  row: InvoiceAuditRow,
+): { labelKey: TranslationKey; detailKey: TranslationKey; detail: string | null } | null {
+  const marks = row.marks ?? [];
+
+  if (marks.includes("COMBINATION_ONLY_IN_TRANO_COMBINATION_PRICES")) {
+    return {
+      labelKey: "invoiceAudit.combinationOnlyInTrano.combinationPrices",
+      detailKey: "invoiceAudit.combinationOnlyInTrano.combinationPricesDetail",
+      detail: null,
+    };
+  }
+
+  if (marks.includes("COMBINATION_ONLY_IN_TRANO_SINGLE_ROUTE_PRICES")) {
+    return {
+      labelKey: "invoiceAudit.combinationOnlyInTrano.singleRoutePrices",
+      detailKey: "invoiceAudit.combinationOnlyInTrano.singleRoutePricesDetail",
+      detail: null,
+    };
+  }
+
+  if (marks.includes("COMBINATION_ONLY_IN_TRANO")) {
+    return {
+      labelKey: "invoiceAudit.combinationOnlyInTrano",
+      detailKey: "invoiceAudit.combinationOnlyInTrano.review",
+      // The backend's own reason, when it gave one.
+      detail: row.combinationReviewReason ?? null,
+    };
+  }
+
+  return null;
 }
 
 /**

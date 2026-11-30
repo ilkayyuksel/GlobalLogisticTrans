@@ -5,8 +5,6 @@ import { RoutePricingService } from "../route-pricing/route-pricing.service";
 import { TripCustomPropertyReadService } from "../trip-custom-properties/trip-custom-property-read.service";
 import { TripReadService, TripReadView } from "../trips/trip-read.service";
 import { PricingComponentResolver } from "./pricing-component.resolver";
-import { PricingRuleResolver } from "./pricing-rule.resolver";
-import { PricingStrategy } from "./pricing-settings";
 import { TarChargeReadRepository } from "./tar-charge-read.repository";
 
 const TRIP_ID = "11111111-1111-4111-8111-111111111111";
@@ -56,7 +54,6 @@ function buildTrip(overrides: Partial<TripReadView> = {}): TripReadView {
 }
 
 const RULES = {
-  strategy: PricingStrategy.ROUTE_BASED,
   fuelPercentage: "15",
   combinationSurcharge: "50.00",
   overStSurcharge: "70.00",
@@ -96,7 +93,6 @@ describe("TAR is charged once per day per number", () => {
         }),
       } as unknown as CustomPropertyService,
       { findByGroupId: groupMembers } as unknown as TripReadService,
-      { resolveDistanceRatePerKm: jest.fn() } as unknown as PricingRuleResolver,
       tarCharges as unknown as TarChargeReadRepository,
       {
         setContext: jest.fn(),

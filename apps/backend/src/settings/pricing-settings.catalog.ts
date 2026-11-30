@@ -12,7 +12,7 @@ import { SettingValueType } from "@prisma/client";
  *
  * What it did NOT anticipate is the state it leaves behind. A fresh deployment
  * has migrations but no pricing settings, so the Engine refuses every
- * calculation with "PRICING.PRICING_STRATEGY is missing or inactive", no
+ * calculation with "PRICING.FUEL_PERCENTAGE is missing or inactive", no
  * snapshot is ever written, and the whole Ritten pricing screen is empty — with
  * no way to fix it from the application, because the Settings API could only
  * ever edit a row that already existed.
@@ -52,13 +52,6 @@ export interface PricingSettingDefinition {
 }
 
 export const PRICING_SETTING_CATALOG: readonly PricingSettingDefinition[] = [
-  {
-    key: "PRICING_STRATEGY",
-    valueType: SettingValueType.STRING,
-    description:
-      "How the Base Price is derived: ROUTE_BASED reads the configured route price, DISTANCE_BASED multiplies the Trip's distance by the configured rate.",
-    defaultValue: "ROUTE_BASED",
-  },
   {
     key: "FUEL_PERCENTAGE",
     valueType: SettingValueType.DECIMAL,
@@ -123,13 +116,6 @@ export const PRICING_SETTING_CATALOG: readonly PricingSettingDefinition[] = [
     defaultValue: "13.75",
   },
   {
-    key: "DISTANCE_RATE_PER_KM",
-    valueType: SettingValueType.DECIMAL,
-    description:
-      "Price per kilometre, read only by the DISTANCE_BASED strategy. Configured so switching strategy does not require configuration first.",
-    defaultValue: "2.75",
-  },
-  {
     key: "PRICING_RULE_VERSION",
     valueType: SettingValueType.STRING,
     description:
@@ -165,6 +151,21 @@ export const AUTOMATIC_CUSTOM_PROPERTY_DEFAULT_PRICE = 20;
 /** The key whose value must be resolved from the database rather than typed. */
 export const AUTOMATIC_CUSTOM_PROPERTY_SETTING_KEY =
   "AUTOMATIC_CUSTOM_PROPERTY_ID";
+
+/**
+ * The settings distance-based pricing used, retired (owner, November 2026).
+ *
+ * Route-based pricing is the only pricing: the Engine reads neither of them,
+ * the catalog no longer offers them, and they can be neither created nor
+ * changed again (`SettingsService`). Rows an existing database still holds
+ * are kept as history and made inactive by the migration
+ * `20261130120000_distance_pricing_retired` — never deleted.
+ */
+export const RETIRED_PRICING_SETTING_KEYS: readonly string[] = ["PRICING_STRATEGY", "DISTANCE_RATE_PER_KM"];
+
+export function isRetiredPricingSetting(category: string, key: string): boolean {
+  return category === PRICING_CATEGORY && RETIRED_PRICING_SETTING_KEYS.includes(key);
+}
 
 /** The definition for one key, or undefined when the key is not a pricing one. */
 export function pricingSettingDefinition(

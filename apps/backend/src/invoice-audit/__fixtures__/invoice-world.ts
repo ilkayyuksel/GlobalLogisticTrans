@@ -5,8 +5,10 @@ import type { AppLoggerService } from "../../logger/app-logger.service";
 import type { EffectiveAmount, EffectivePricing } from "../../trip-pricing/effective-pricing";
 import type { CurrentTripPricing } from "../../trip-pricing/effective-pricing.service";
 import { buildInvoiceAuditService } from "./invoice-audit-service";
+import type { InvoiceFuelRateReader } from "../pricing/invoice-fuel-rate.reader";
 import { reliablyPriced } from "./invoice-pricing";
 import { invoiceReads } from "./invoice-reads";
+import { combinationReads, type CombinationReadsDouble, type OrdinaryRouteFixture } from "./trano-only-combination";
 import { tripRecord } from "./invoice-rows";
 import { buildInvoiceWorkbook, type InvoiceFixtureLine } from "./invoice-workbook";
 
@@ -36,6 +38,14 @@ export interface InvoiceWorld {
   readonly amountsOf: Map<string, Partial<Record<StoredAmount, string>>>;
   /** A Trip's stored component lines, where a test reads them (waiting time, confirmations). */
   readonly componentsOf: Map<string, EffectiveAmount[]>;
+  /** The Combination a Trip's snapshot names, where it is not the default one. */
+  readonly combinationOf: Map<string, string | null>;
+  /** The Fuel percentage a Trip's snapshot recorded, when a test sets one. */
+  readonly fuelRateOf: Map<string, string>;
+  /** The ordinary route configurations, with their Toll and Tunnel. */
+  readonly ordinaryRoutes: OrdinaryRouteFixture[];
+  /** The reads of the last check: groups, ordinary routes and route costs. */
+  readonly combinationReads: () => CombinationReadsDouble | null;
   check(lines: readonly InvoiceFixtureLine[]): Promise<CheckedInvoice>;
   /** The check run over a workbook as it is — a corrected one, checked again. */
   checkFile(file: Buffer): Promise<CheckedInvoice>;
@@ -81,6 +91,10 @@ export function invoiceWorld(): InvoiceWorld {
   const propertiesOf = new Map<string, string[]>();
   const amountsOf = new Map<string, Partial<Record<StoredAmount, string>>>();
   const componentsOf = new Map<string, EffectiveAmount[]>();
+  const combinationOf = new Map<string, string | null>();
+  const ordinaryRoutes: OrdinaryRouteFixture[] = [];
+  const fuelRateOf = new Map<string, string>();
+  let lastCombinationReads: CombinationReadsDouble | null = null;
   const onDay = (trip: Trip, days: readonly Date[]) =>
     days.some((each) => [trip.planningDate, trip.originalPlanningDate].some((date) => date?.getTime() === each.getTime()));
 
@@ -111,9 +125,13 @@ export function invoiceWorld(): InvoiceWorld {
         totaal: [brandstof, backload, tol, tunnel, others, ek].reduce((total, each) => total.add(each), tarief),
       });
 
-      return unreliable.has(tripId)
-        ? { ...pricing, routeMatch: { ...pricing.routeMatch, method: RouteMatchMethod.NOT_FOUND, routePricingId: null } }
+      const stored = combinationOf.has(tripId)
+        ? { ...pricing, routeMatch: { ...pricing.routeMatch, combinationRouteGroupId: combinationOf.get(tripId)! } }
         : pricing;
+
+      return unreliable.has(tripId)
+        ? { ...stored, routeMatch: { ...stored.routeMatch, method: RouteMatchMethod.NOT_FOUND, routePricingId: null } }
+        : stored;
     };
 
     reads.findTripsOnDates.mockImplementation(async (days) => trips.filter((trip) => onDay(trip, days)));
@@ -135,9 +153,19 @@ export function invoiceWorld(): InvoiceWorld {
       async (ids) => new Map(ids.map((id) => [id, propertiesOf.get(id) ?? []])),
     );
 
+    lastCombinationReads = combinationReads(
+      (groupId) => trips.filter((trip) => trip.tripGroupId === groupId && trip.status !== TripStatus.DELETED),
+      () => ordinaryRoutes,
+    );
+
     return buildInvoiceAuditService({
       logger: SILENT as unknown as AppLoggerService,
       reads,
+      combinationReads: lastCombinationReads,
+      fuelRates: {
+        findForTrips: async (ids: readonly string[]) =>
+          new Map(ids.filter((id) => fuelRateOf.has(id)).map((id) => [id, new Prisma.Decimal(fuelRateOf.get(id)!)])),
+      } as unknown as InvoiceFuelRateReader,
       trips: {
         findManyForInvoice: async (query: { invoiceDates: Date[]; bookingNumbers: string[]; statuses: TripStatus[] }) =>
           trips.filter(
@@ -184,6 +212,10 @@ export function invoiceWorld(): InvoiceWorld {
     propertiesOf,
     amountsOf,
     componentsOf,
+    combinationOf,
+    fuelRateOf,
+    ordinaryRoutes,
+    combinationReads: () => lastCombinationReads,
     checkFile,
     async check(lines) {
       return checkFile(await buildInvoiceWorkbook({ lines, fuelPercentage: 15 }));

@@ -22,6 +22,7 @@ import {
   type InvoicePricingDifference,
   type InvoiceRowPricing,
 } from "./invoice-pricing-outcome";
+import { toShownOnly } from "./comparison-only";
 import { othersInRow, statesAny, sumOf } from "./line-amounts";
 import { ComponentDecision, decideComponent } from "./raise-only-policy";
 
@@ -50,6 +51,13 @@ export interface LineContext {
    * and a Tarief and Fuel the line leaves empty or `-`, included.
    */
   readonly comparisonOnly?: boolean;
+  /**
+   * Components compared and shown but never written on this line: the
+   * Backload and Others of a Combination only in Trano priced on its ordinary
+   * route (owner, November 2026). A difference there is `NOT_APPLIED`, or the
+   * invoice being higher, and holds back nothing else on the line.
+   */
+  readonly shownOnlyColumns?: readonly InvoiceColumn[];
   /**
    * The transport is no Combination in this system nor in the Excel: when the
    * line states no Tarief and no Fuel, its EK is read as the transport's total
@@ -108,15 +116,20 @@ export function reconcileLine(
    * other component is compared as always; a dash in Tarief or Fuel is no
    * longer a reason to leave the whole line unread.
    */
+  if (context.comparisonOnly !== true && context.ekIsTripTotalWhenPricesMissing === true) {
+    return compareLine(rows, pricing, context, [TRIP_TOTAL_IN_EK]).map((outcome) => ({
+      ...withMark(outcome, InvoiceLineMark.PRICES_MISSING),
+      onlyWritableColumns: EK_ONLY,
+    }));
+  }
+
   const outcomes = context.comparisonOnly === true
     ? compareLine(rows.map(withPriceDashesAsEmpty), pricing, context, INVOICE_COMPONENTS)
     : compareLine(
         rows,
         pricing,
         context,
-        context.ekIsTripTotalWhenPricesMissing === true
-          ? [TRIP_TOTAL_IN_EK]
-          : INVOICE_COMPONENTS.filter((component) => !PRICE_COLUMNS.includes(component.correctionColumn)),
+        INVOICE_COMPONENTS.filter((component) => !PRICE_COLUMNS.includes(component.correctionColumn)),
       );
 
   return outcomes.map((outcome) => withMark(outcome, InvoiceLineMark.PRICES_MISSING));
@@ -139,18 +152,26 @@ function withPriceDashesAsEmpty(row: InvoiceSheetRow): InvoiceSheetRow {
   return { ...row, amounts };
 }
 
-/** The components a transport's total is made of, each counted once. */
-const TRIP_TOTAL_COLUMNS: readonly InvoiceColumn[] = ["tarief", "fuel", "backload", "tolB", "tunnel", "others", "ek"];
+/**
+ * The components a transport's total is made of, each counted once — never the
+ * Backload (owner, 30 November 2026: Tarief + Fuel + Toll + Tunnel + Others + EK).
+ */
+const TRIP_TOTAL_COLUMNS: readonly InvoiceColumn[] = ["tarief", "fuel", "tolB", "tunnel", "others", "ek"];
+
+/** The one cell a line whose EK is the transport's total may write. */
+const EK_ONLY: readonly InvoiceColumn[] = ["ek"];
 
 /**
  * ── A NORMAL TRIP WITHOUT TARIEF AND FUEL: ITS EK IS THE TOTAL ──────────────
  * On a line that is a Combination neither here nor in the Excel, and states no
  * Tarief and no Fuel, the customer's EK holds what the whole transport costs
  * (owner, November 2026). It is compared with the stored snapshot's total —
- * effective Tarief, stored Fuel, Toll, Tunnel, Backload, Others and EK, each
- * rounded as the check rounds it — and only ever raised: the higher of the two
- * stands. Nothing is priced again, and no other column is compared or written,
- * since each of those is already inside the total.
+ * effective Tarief, stored Fuel, Toll, Tunnel, Others and EK, each rounded as
+ * the check rounds it; the Backload is NOT part of it — and only ever raised:
+ * the higher of the two stands. Nothing is priced again, and no other column
+ * is compared or written, since each of those is already inside the total. The
+ * final writer enforces that once more: such a line writes its EK and nothing
+ * else (`onlyWritableColumns`, `plannedWrites`).
  *
  * The EK of the snapshot is the one the Trip's own line is owed: Cost
  * Confirmations charged on their own lines are already taken off it
@@ -200,7 +221,9 @@ function compareLine(
         : reconcileComponent(rows, pricing, component, context);
 
     if (difference !== null) {
-      differences.push(difference);
+      differences.push(
+        context.shownOnlyColumns?.includes(component.correctionColumn) ? toShownOnly(difference) : difference,
+      );
     }
   }
 

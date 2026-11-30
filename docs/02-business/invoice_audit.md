@@ -52,9 +52,18 @@ the Trip's two dates, exactly; DELETED Trips are never candidates. A line is
    The three pairs are judged together. Exactly one Trip, CLOSED → `MATCHED`
    with the one value that differs corrected (red) to the Trip's; a Trip
    holding no such value (a Trip stored without a container) is matched all
-   the same and nothing is corrected. Not CLOSED → `NOT_FINISHED`; two or more
-   → `AMBIGUOUS`, nothing chosen; none → `NOT_FOUND`. One shared value is never
-   enough. A line matched on two values yields to another line's claim on the
+   the same and nothing is corrected. Not CLOSED → `NOT_FINISHED`; none →
+   `NOT_FOUND`. One shared value is never enough.
+
+   Two or more: **the line's own booking decides** (owner, 30 November 2026).
+   When exactly ONE of them holds the booking the line states (compared
+   exactly, as every booking here is), it is the line's Trip — `MATCHED` when
+   CLOSED, `NOT_FINISHED` otherwise — and the line's container and date are
+   each corrected (red) to that Trip's where they differ: its container, and
+   its `planningDate`, the date the candidates are described by. The booking
+   itself is never touched; the container never outvotes it. No candidate
+   holding the booking, or several → `AMBIGUOUS`, nothing chosen
+   (`decideByOwnBooking`, `matching/row-decisions.ts`). A line matched on two values yields to another line's claim on the
    same Trip exactly as a corrected line does (`CONFLICT`).
 
    A Trip EC charge lines (stating no container) name by their own date and
@@ -188,11 +197,47 @@ marked line is not settled, like every yellow line):
 |---|---|---|
 | `PRICES_MISSING` | every Tarief AND every Fuel cell of the line is empty or a dash (`-`, `–`, `—`); 0,00 is a price | neither is filled from Trano; a dash in them no longer makes the line `AMOUNT_UNREADABLE`. On a **normal** Trip (see below) the EK is compared with Trano's total; on any other line every other component is compared as ever |
 | `COMBINATION_ONLY_IN_EXCEL` (A) | a line of the Trip carries the Excel's `COMBINATION` marking, and the Trip is in no group | nothing — `GEEN COMBI`, its Backload removal and its Remarks stay exactly as before |
-| `COMBINATION_ONLY_IN_TRANO` (B) | the Trip is in a group (it carries the Combination Backload) and no line of it carries the Excel's marking | **compared, shown, never written** (owner, November 2026): every component — Tarief, Fuel, Backload, Toll, Tunnel, Others, EK, its EC lines' EK included — is compared with the stored snapshot and shown Excel beside Trano; a higher Trano figure is `NOT_APPLIED` ("niet toegepast"), and NOT ONE amount is written (`pricing/comparison-only.ts`; `isWritable` refuses the line as the last guard). A Tarief/Fuel left empty or `-` is still shown against Trano's. Its Remarks stay exactly as received — no Trano fact, Custom Property, Extra notities or Combination remark is added (`remarks/remark-plan.ts`); the preview warns `COMBI IN TRANO, MAAR NIET IN EUCON` on that line |
+| `COMBINATION_ONLY_IN_TRANO` (B), pair not certain | the Trip is in a group (it carries the Combination Backload), no line of it carries the Excel's marking, and its pair could not be settled (see below) | **compared, shown, never written**: every component — Tarief, Fuel, Backload, Toll, Tunnel, Others, EK, its EC lines' EK included — is shown Excel beside Trano; a higher Trano figure is `NOT_APPLIED` ("niet toegepast"), and NOT ONE amount is written (`pricing/comparison-only.ts`). Remarks stay exactly as received. The preview warns `COMBI IN TRANO, MAAR NIET IN EUCON — MANUELE CONTROLE` with the reason (`combinationReviewReason`) |
+| `COMBINATION_ONLY_IN_TRANO_COMBINATION_PRICES` (B, different days) | as above, the pair settled and the two `planningDate`s DIFFERENT | the stored Combination snapshot is compared and raised as on any line — Tarief, Fuel, Backload, Toll, Tunnel, Others; EK by its existing rules, EC lines included. `WEL COMBI` is added to Remarks with the Trip's own facts (never twice). The preview warns `COMBI IN TRANO, NIET IN EUCON — COMBI-PRIJZEN TOEGEPAST` |
+| `COMBINATION_ONLY_IN_TRANO_SINGLE_ROUTE_PRICES` (B, same day) | as above, the pair settled and both `planningDate`s the SAME | each line is compared with its Trip's ORDINARY route — Tarief (base price), Toll and Tunnel (its active route costs), read as the Engine reads an ungrouped Trip's route; an operator's override on the Trip's Tarief, Toll or Tunnel replaces that component's route figure (the Trip's effective price, owner, November 2026); Fuel by the central rule (`fuelOnTarief`, the stored percentage) on the line's final Tarief; EK as ever. Backload and Others are shown (`NOT_APPLIED`) and NEVER written. Remarks completed as for a normal Trip, no `WEL COMBI`. The preview warns `COMBI IN TRANO, ZELFDE PLANNINGSDATUM — ENKELVOUDIGE ROUTEPRIJZEN TOEGEPAST` |
 
 `PRICES_MISSING` marks the transport's own line; A and B mark every row the
 Trip is charged on, its EC lines included. A row with several reasons is
 painted once.
+
+#### A Combination only in Trano: the planning dates decide (owner, November 2026)
+
+`pricing/trano-only-combination.ts` and `TranoOnlyCombinationService` decide,
+for the whole document at once, which of the three B paths a Trip takes. They
+only READ — the group (`TripReadService`), the ordinary routes and their route
+costs. No Trip, snapshot, group, route or setting is changed; every correction
+lands in the workbook alone.
+
+The pair is settled only when ALL of these hold, otherwise it is REVIEW:
+
+- the partner is the one pricing itself uses (`pricingPartnerOf`: a genuine
+  same-document Leg 1/Leg 2 pair, or the other member of a group of exactly two
+  active Trips — an OPEN partner included), and the rule gives the same pair
+  from either side;
+- the partner is not charged on THIS invoice as an Excel Combination;
+- both `planningDate`s exist (compared as `YYYY-MM-DD`, as the Engine reads them);
+- this Trip's own stored price is reliable (`price-reliability.ts`);
+- different days: this Trip's snapshot names a `combinationRouteGroupId`, and a
+  partner that has a price of its own names the same one;
+- the same day: this Trip's road matches exactly one ordinary configuration.
+
+**The partner need NOT be on this invoice** (owner, November 2026). A
+Combination may span two invoice weeks — Friday in week 46, Monday in week 47.
+The partner's group, planning date and stored price are READ from Trano to
+choose the path; only the Trip charged on the current document is decided
+about and written. No row is added for the partner and nothing of it changes.
+When the other week's invoice is checked, its own Trip is handled the same way.
+
+Each line is decided for its own Trip. The last guard is `plannedWrites`
+(`workbook/amount-cell-writer.ts`): the writer, the release of shared formulas
+and the change plan the download is verified against all take their writes
+from it, and it refuses every write on a REVIEW line and the Backload and
+Others columns of a same-day line, whatever was planned.
 
 #### A normal Trip without Tarief and Fuel: the EK is the total (November 2026)
 
@@ -204,8 +249,11 @@ its EK. Only then (`ekIsTripTotalWhenPricesMissing`, set in
 `pricing/invoice-reconciliation.ts`):
 
 - Trano's total is read from the stored snapshot, nothing priced again:
-  effective Tarief + stored Fuel + Toll + Tunnel + Backload + Others + EK, each
-  rounded to the cent as the check rounds it, each counted once (`tripTotalOf`).
+  effective Tarief + stored Fuel + Toll + Tunnel + Others + EK, each rounded
+  to the cent as the check rounds it, each counted once (`tripTotalOf`). The
+  Backload is **never** part of it (owner, 30 November 2026).
+- The EK is the only cell such a line may write — enforced once more by the
+  final writer (`onlyWritableColumns`, `plannedWrites`), whatever was planned.
 - The EK is the one the transport line is owed: Cost Confirmations charged on
   their own EC lines are already taken off it, and a waiting time or the
   confirmations are in it once (`resolveEk`, `owedOnCostLine`).

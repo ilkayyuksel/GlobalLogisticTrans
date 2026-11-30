@@ -8,8 +8,10 @@ import { toColumnLetter } from "../workbook/invoice-columns";
 import { InvoiceFuelRateReader } from "./invoice-fuel-rate.reader";
 import { InvoicePricingStatus, type InvoiceRowPricing } from "./invoice-reconciliation";
 import { ManualRouteFactsReader } from "./manual-route-facts.reader";
-import { assessPriceReliability } from "./price-reliability";
-import { reconcileTripRows } from "./trip-reconciliation";
+import { assessPriceReliability, type PriceReliability } from "./price-reliability";
+import { TranoOnlyCombinationService, type TranoOnlyTrip } from "./trano-only-combination.service";
+import { InvoiceLineMark } from "./invoice-reconciliation";
+import { combinationMismatchOf, reconcileTripRows } from "./trip-reconciliation";
 
 /**
  * What the invoice charges, against what this system holds.
@@ -43,6 +45,7 @@ export class InvoicePricingService {
     private readonly effectivePricing: EffectivePricingService,
     private readonly fuelRates: InvoiceFuelRateReader,
     private readonly manualRoutes: ManualRouteFactsReader,
+    private readonly tranoOnlyCombinations: TranoOnlyCombinationService,
     private readonly logger: AppLoggerService,
   ) {
     this.logger.setContext(InvoicePricingService.name);
@@ -72,15 +75,28 @@ export class InvoicePricingService {
       return tripId === undefined ? null : (pricingByTrip.get(tripId) ?? null);
     };
 
-    for (const [tripId, rows] of this.groupByTrip(matched)) {
-      const pricing = pricingByTrip.get(tripId) ?? null;
+    const rowsByTrip = this.groupByTrip(matched);
+    const reliabilityByTrip = new Map(
+      [...rowsByTrip].map(([tripId, rows]) => [
+        tripId,
+        assessPriceReliability(rows[0].trip!, pricingByTrip.get(tripId) ?? null, manualByTrip.get(tripId) ?? null),
+      ]),
+    );
+    const tranoOnlyByTrip = await this.tranoOnlyCombinations.decide({
+      trips: toTranoOnlyTrips(rowsByTrip, reliabilityByTrip),
+      pricingByTrip,
+      excelCombinationTripIds: toExcelCombinationTripIds(rowsByTrip),
+    });
+
+    for (const [tripId, rows] of rowsByTrip) {
       const outcomes = reconcileTripRows({
         rows,
-        pricing,
-        reliability: assessPriceReliability(rows[0].trip!, pricing, manualByTrip.get(tripId) ?? null),
+        pricing: pricingByTrip.get(tripId) ?? null,
+        reliability: reliabilityByTrip.get(tripId)!,
         tariefColumnLetter,
         fuelRate: ratesByTrip.get(tripId) ?? null,
         pricingOfRow,
+        tranoOnly: tranoOnlyByTrip.get(tripId) ?? null,
       });
 
       for (const outcome of outcomes) {
@@ -147,4 +163,31 @@ export class InvoicePricingService {
 
     return byTrip;
   }
+}
+
+/**
+ * The Trips that are a Combination only in Trano — grouped, their own line
+ * marking none — as the pair rule reads them. Their path is decided for the
+ * whole document at once, so both halves of a pair are judged together.
+ */
+function toTranoOnlyTrips(
+  rowsByTrip: ReadonlyMap<string, readonly InvoiceRowMatch[]>,
+  reliabilityByTrip: ReadonlyMap<string, PriceReliability>,
+): TranoOnlyTrip[] {
+  return [...rowsByTrip].flatMap(([tripId, rows]) => {
+    const tripGroupId = rows[0].trip!.tripGroupId;
+
+    return tripGroupId !== null && combinationMismatchOf(rows) === InvoiceLineMark.COMBINATION_ONLY_IN_TRANO
+      ? [{ tripId, tripGroupId, reliable: reliabilityByTrip.get(tripId)?.reliable === true }]
+      : [];
+  });
+}
+
+/** The Trips charged on a line of this invoice that the Excel marks as a Combination. */
+function toExcelCombinationTripIds(rowsByTrip: ReadonlyMap<string, readonly InvoiceRowMatch[]>): Set<string> {
+  return new Set(
+    [...rowsByTrip].flatMap(([tripId, rows]) =>
+      rows.some((match) => match.row.costLine === null && match.combination !== null) ? [tripId] : [],
+    ),
+  );
 }
