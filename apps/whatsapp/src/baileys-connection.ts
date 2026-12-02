@@ -130,6 +130,8 @@ export async function createBaileysConnection(
   let socket: WASocket | null = null;
   let status: WhatsAppStatus = WhatsAppStatus.CONNECTING;
   let pendingQr: string | null = null;
+  /** The reason the last report gave — published as `statusDetail`, never acted on. */
+  let lastDetail: string | null = null;
   let shuttingDown = false;
   let reconnectTimer: NodeJS.Timeout | null = null;
   let consecutiveFailures = 0;
@@ -143,6 +145,11 @@ export async function createBaileysConnection(
   let generation = 0;
 
   function report(next: WhatsAppStatus, detail: string | null): void {
+    // The latest reason is kept even when the status stays the same, so the
+    // published detail follows the ladder (the code, the next delay) without
+    // writing a log line per tick.
+    lastDetail = detail;
+
     // Only transitions are announced, so a reconnect ladder produces one line
     // per state change rather than a line per tick.
     if (status === next) {
@@ -464,6 +471,8 @@ export async function createBaileysConnection(
      */
     pendingQrCode: () =>
       status === WhatsAppStatus.PAIRING_REQUIRED ? pendingQr : null,
+
+    statusDetail: () => (status === WhatsAppStatus.CONNECTED ? null : lastDetail),
 
     async sendDocument(request: SendDocumentRequest): Promise<void> {
       /*

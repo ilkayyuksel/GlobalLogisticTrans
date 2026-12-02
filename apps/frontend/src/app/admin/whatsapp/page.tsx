@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -11,6 +11,7 @@ import {
   type WhatsAppStatus,
 } from "@/lib/api/whatsapp";
 import { useTranslation } from "@/lib/i18n/language-provider";
+import { PairingStateNote } from "./pairing-state-note";
 
 /**
  * Admin → WhatsApp: linking the account, once.
@@ -42,6 +43,15 @@ import { useTranslation } from "@/lib/i18n/language-provider";
  */
 const POLL_INTERVAL_MS = 3_000;
 
+/**
+ * How long a QR may stay on screen without a successful poll confirming it.
+ *
+ * WhatsApp's later pairing codes live twenty seconds. A code older than that,
+ * kept only because the last polls failed, can no longer be scanned and is
+ * not drawn as if it could; the page says a new one is being fetched.
+ */
+const QR_MAX_AGE_MS = 20_000;
+
 /** The colour of each state, as a dot rather than as a word. */
 const STATUS_DOT: Record<WhatsAppStatus, string> = {
   CONNECTED: "🟢",
@@ -69,7 +79,7 @@ export default function Page() {
           ) : !pairing.data ? (
             <LoadingState label={t("admin.whatsapp.loading")} />
           ) : (
-            <PairingPanel pairing={pairing.data} />
+            <PairingPanel pairing={pairing.data} qrExpired={pairing.qrExpired} />
           )}
         </CardBody>
       </Card>
@@ -77,7 +87,7 @@ export default function Page() {
   );
 }
 
-function PairingPanel({ pairing }: { pairing: WhatsAppPairing }) {
+function PairingPanel({ pairing, qrExpired }: { pairing: WhatsAppPairing; qrExpired: boolean }) {
   const t = useTranslation();
 
   return (
@@ -109,9 +119,11 @@ function PairingPanel({ pairing }: { pairing: WhatsAppPairing }) {
         pairing problem — telling an operator to fetch their phone for a
         two-second reconnect is the habit this whole area was built to avoid.
       */}
-      {pairing.status === "PAIRING_REQUIRED" && pairing.qr ? (
+      {pairing.status === "PAIRING_REQUIRED" && pairing.qr && !qrExpired ? (
         <PairingInstructions qr={pairing.qr} />
       ) : null}
+
+      <PairingStateNote pairing={pairing} qrExpired={qrExpired} />
     </div>
   );
 }
@@ -178,7 +190,9 @@ function PairingInstructions({ qr }: { qr: string }) {
 function usePairingPoll() {
   const [data, setData] = useState<WhatsAppPairing | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const [qrExpired, setQrExpired] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
+  const lastSuccessAt = useRef<number | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -189,13 +203,25 @@ function usePairingPoll() {
         const next = await fetchWhatsAppPairing(controller.signal);
 
         if (!stopped) {
+          lastSuccessAt.current = Date.now();
           setData(next);
           setError(null);
+          setQrExpired(false);
         }
       } catch (failure: unknown) {
         // An abort is this component going away, not a problem to report.
         if (!stopped && !controller.signal.aborted) {
-          setError((previous: unknown) => (data ? previous : failure));
+          /*
+           * Only a failure BEFORE anything was shown becomes the error state.
+           * Read from the ref, not from `data`: the closure holds the `data`
+           * of the first render — always null — so every failed poll used to
+           * replace a QR being scanned with an error and a retry button.
+           */
+          const hasShownSomething = lastSuccessAt.current !== null;
+
+          setError((previous: unknown) => (hasShownSomething ? previous : failure));
+          // The code on screen is only as fresh as the last answer.
+          setQrExpired(lastSuccessAt.current !== null && Date.now() - lastSuccessAt.current > QR_MAX_AGE_MS);
         }
       }
     }
@@ -208,15 +234,12 @@ function usePairingPoll() {
       clearInterval(timer);
       controller.abort();
     };
-    // `data` is deliberately absent: including it would restart the interval on
-    // every poll, and the closure only reads it to decide whether to surface a
-    // first-load failure.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadToken]);
 
   return {
     data,
     error,
+    qrExpired,
     reload: () => {
       setError(null);
       setReloadToken((token) => token + 1);

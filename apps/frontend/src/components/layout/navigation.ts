@@ -42,6 +42,9 @@ export const MAIN_NAVIGATION: readonly NavigationItem[] = [
 export const SETTINGS_NAVIGATION: readonly NavigationItem[] = [
   { href: "/settings/custom-values", labelKey: "navigation.customValues" },
   { href: "/settings/pricing", labelKey: "navigation.pricingSettings" },
+  // The existing WhatsApp page, offered here as well — the same route, not a
+  // second page. It keeps its own path so existing links stay valid.
+  { href: "/admin/whatsapp", labelKey: "navigation.whatsapp" },
 ];
 
 /**

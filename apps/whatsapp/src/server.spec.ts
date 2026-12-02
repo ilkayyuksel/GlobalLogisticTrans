@@ -27,6 +27,7 @@ class FakeConnection implements WhatsAppConnection {
   constructor(
     private currentStatus: WhatsAppStatus = WhatsAppStatus.CONNECTED,
     private qr: string | null = null,
+    private detail: string | null = null,
   ) {}
 
   status(): WhatsAppStatus {
@@ -35,6 +36,10 @@ class FakeConnection implements WhatsAppConnection {
 
   pendingQrCode(): string | null {
     return this.qr;
+  }
+
+  statusDetail(): string | null {
+    return this.detail;
   }
 
   async sendDocument(request: SendDocumentRequest): Promise<void> {
@@ -162,6 +167,21 @@ describe("the WhatsApp service's HTTP interface", () => {
       expect(response.body).toEqual({
         status: WhatsAppStatus.PAIRING_REQUIRED,
         qr: "qr-payload",
+        detail: null,
+      });
+    });
+
+    it("says why a disconnected service is reconnecting — and offers no QR", async () => {
+      started = await listening(
+        new FakeConnection(WhatsAppStatus.DISCONNECTED, null, "the connection dropped (440); retrying in 30s"),
+      );
+
+      const response = await started.call("/pairing");
+
+      expect(response.body).toEqual({
+        status: WhatsAppStatus.DISCONNECTED,
+        qr: null,
+        detail: "the connection dropped (440); retrying in 30s",
       });
     });
 

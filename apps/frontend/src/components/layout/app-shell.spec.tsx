@@ -194,10 +194,32 @@ describe("AppShell navigation", () => {
         within(menu)
           .getAllByRole("menuitem")
           .map((item) => item.getAttribute("href")),
-      ).toEqual(["/settings/custom-values", "/settings/pricing"]);
+      ).toEqual(["/settings/custom-values", "/settings/pricing", "/admin/whatsapp"]);
       expect(
         within(menu).getByRole("menuitem", { name: "Custom waarden" }),
       ).toHaveAttribute("href", "/settings/custom-values");
+    });
+
+    /* December 2026: the existing WhatsApp page, reachable from Settings too. */
+    it("offers Whatsapp, linking to the existing /admin/whatsapp page", async () => {
+      renderShell();
+
+      await userEvent.click(screen.getByRole("button", { name: /Instellingen/ }));
+
+      expect(screen.getByRole("menuitem", { name: "Whatsapp" })).toHaveAttribute("href", "/admin/whatsapp");
+    });
+
+    it("reads active on /admin/whatsapp, and marks Whatsapp as the current page", async () => {
+      renderShell("/admin/whatsapp");
+
+      const trigger = screen.getByRole("button", { name: /Instellingen/ });
+
+      expect(trigger).toHaveClass("bg-navigation-raised");
+
+      await userEvent.click(trigger);
+
+      expect(screen.getByRole("menuitem", { name: "Whatsapp" })).toHaveAttribute("aria-current", "page");
+      expect(screen.getByRole("menuitem", { name: "Prijzen" })).not.toHaveAttribute("aria-current");
     });
 
     /**

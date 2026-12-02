@@ -892,6 +892,59 @@ describe("the WhatsApp connection lifecycle", () => {
       expect(sockets[1].sent).toHaveLength(1);
     });
   });
+
+  /*
+   * Why the service is in its state, published beside it (December 2026), so
+   * an operator sees which close keeps it reconnecting. Read, never acted on:
+   * the lifecycle above decides exactly as before.
+   */
+  describe("the published reason", () => {
+    it("is null while connected", () => {
+      connect();
+
+      expect(connection.statusDetail()).toBeNull();
+    });
+
+    it("names the close code during an ordinary reconnect, and keeps the session and the QR away", async () => {
+      sockets[0].emitCredsUpdate();
+      connect();
+      drop(0, 440);
+
+      expect(connection.status()).toBe(WhatsAppStatus.DISCONNECTED);
+      expect(connection.statusDetail()).toContain("(440)");
+      expect(connection.pendingQrCode()).toBeNull();
+      await waitUntil(() => auth.writes() > 0, "the session to be written");
+      expect(await readdir(directory)).toContain("creds.json");
+      // Exactly one retry armed, and the session left alone.
+      expect(scheduler.active()).toBe(1);
+    });
+
+    it("follows the ladder: the latest close and delay", () => {
+      connect();
+      drop(0, 428);
+      scheduler.runLatest();
+      drop(1, 428);
+
+      expect(connection.status()).toBe(WhatsAppStatus.DISCONNECTED);
+      expect(connection.statusDetail()).toContain("retrying in 2s");
+      // One armed retry, never two.
+      expect(scheduler.active()).toBe(1);
+    });
+
+    it("says a QR is waiting once WhatsApp offers one, and clears once the scan connects", () => {
+      sockets[0].emitConnectionUpdate({ qr: "qr-1" });
+
+      expect(connection.status()).toBe(WhatsAppStatus.PAIRING_REQUIRED);
+      expect(connection.pendingQrCode()).toBe("qr-1");
+      expect(connection.statusDetail()).toContain("QR");
+
+      connect();
+
+      expect(connection.status()).toBe(WhatsAppStatus.CONNECTED);
+      expect(connection.pendingQrCode()).toBeNull();
+      expect(connection.statusDetail()).toBeNull();
+    });
+  });
 });
 
 /**

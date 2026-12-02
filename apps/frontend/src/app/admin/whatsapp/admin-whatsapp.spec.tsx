@@ -49,7 +49,7 @@ function renderPage({
 }
 
 /** Answers the pairing endpoint, and nothing else. */
-function respond(...answers: { status: string; qr: string | null }[]): void {
+function respond(...answers: { status: string; qr: string | null; detail?: string | null }[]): void {
   let call = 0;
 
   requestMock.mockImplementation((...args: unknown[]) => {
@@ -285,4 +285,136 @@ describe("presentation", () => {
     expect(line.className).toContain("text-foreground");
     expect(line.className).not.toMatch(/#[0-9a-f]{3,6}/i);
   });
+});
+
+/*
+ * ── RE-LINKING WITHOUT A CLICK (December 2026) ──────────────────────────────
+ * When the connection drops and WhatsApp turns out to need a new pairing, the
+ * QR has to appear by itself; until then the page says what is going on, with
+ * the service's own reason, instead of an empty card.
+ */
+describe("when the connection drops and re-linking may be needed", () => {
+  const note = () => screen.queryByTestId("whatsapp-state-note");
+
+  it("3/4/5. a dropped connection that turns out to need pairing: the QR appears by itself, no click", async () => {
+    respond(
+      { status: "DISCONNECTED", qr: null, detail: "the connection dropped (428); retrying in 1s" },
+      { status: "PAIRING_REQUIRED", qr: "fresh-code", detail: "no valid session — a QR code is waiting to be scanned" },
+    );
+    renderPage();
+
+    expect(await status()).toHaveTextContent("Verbinding verbroken");
+    expect(qr()).not.toBeInTheDocument();
+
+    await waitFor(() => expect(qr()).toBeInTheDocument(), { timeout: 6_000 });
+    expect(await status()).toHaveTextContent("Koppeling vereist");
+    // Nothing to press: there is no retry or check button on a working page.
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("2. while reconnecting: says it reconnects by itself, shows WHY, and offers no QR", async () => {
+    respond({ status: "DISCONNECTED", qr: null, detail: "the connection dropped (440); retrying in 30s" });
+    renderPage();
+
+    await waitFor(() => expect(note()).toBeInTheDocument());
+    expect(note()).toHaveTextContent("Trano probeert automatisch opnieuw te verbinden");
+    expect(note()).toHaveTextContent("QR-code hier vanzelf");
+    expect(note()).toHaveTextContent("the connection dropped (440); retrying in 30s");
+    expect(qr()).not.toBeInTheDocument();
+  });
+
+  it("9. pairing required but no code yet: says one is being made, no empty QR", async () => {
+    respond({ status: "PAIRING_REQUIRED", qr: null, detail: null });
+    renderPage();
+
+    await waitFor(() => expect(note()).toHaveTextContent("Er wordt een nieuwe QR-code aangemaakt"));
+    expect(qr()).not.toBeInTheDocument();
+  });
+
+  it("an error the service reports: a clear status and its reason, never 'connected'", async () => {
+    respond({ status: "ERROR", qr: null, detail: "clearing the session directory failed (Error: EBUSY); retrying in 5s" });
+    renderPage();
+
+    expect(await status()).toHaveTextContent("WhatsApp is niet beschikbaar");
+    expect(note()).toHaveTextContent("niet bereikbaar");
+    expect(note()).toHaveTextContent("EBUSY");
+    expect(await status()).not.toHaveTextContent("Verbonden");
+  });
+
+  it("1. connected: the connected status, no QR and no note", async () => {
+    respond({ status: "CONNECTED", qr: null, detail: null });
+    renderPage();
+
+    expect(await status()).toHaveTextContent("Verbonden");
+    expect(qr()).not.toBeInTheDocument();
+    expect(note()).not.toBeInTheDocument();
+  });
+
+  it("an older backend without a reason field: no crash, the hint alone", async () => {
+    respond({ status: "DISCONNECTED", qr: null });
+    renderPage();
+
+    await waitFor(() => expect(note()).toBeInTheDocument());
+    expect(note()).not.toHaveTextContent("Laatste melding");
+  });
+
+  /*
+   * 6. A code kept on screen only because later polls failed can no longer be
+   * scanned once WhatsApp's twenty seconds are up: it is taken away and the
+   * page says a new one is being fetched.
+   */
+  it("6. hides a QR that no successful poll has confirmed for longer than a code lives", async () => {
+    let call = 0;
+    let now = 1_000_000;
+    const clock = jest.spyOn(Date, "now").mockImplementation(() => now);
+
+    requestMock.mockImplementation((...args: unknown[]) => {
+      if (args[0] !== PAIRING_PATH) {
+        return Promise.reject(new Error(`unexpected path ${String(args[0])}`));
+      }
+
+      call += 1;
+
+      return call === 1
+        ? Promise.resolve({ status: "PAIRING_REQUIRED", qr: "wa-code", detail: null } as never)
+        : Promise.reject(new Error("the backend is restarting"));
+    });
+
+    try {
+      renderPage();
+      await waitFor(() => expect(qr()).toBeInTheDocument());
+
+      now += 25_000;
+
+      await waitFor(() => expect(qr()).not.toBeInTheDocument(), { timeout: 6_000 });
+      expect(note()).toHaveTextContent("De QR-code is verlopen");
+    } finally {
+      clock.mockRestore();
+    }
+  }, 10_000);
+
+  it("keeps a QR on screen through one failed poll while it is still fresh", async () => {
+    let call = 0;
+
+    requestMock.mockImplementation((...args: unknown[]) => {
+      if (args[0] !== PAIRING_PATH) {
+        return Promise.reject(new Error(`unexpected path ${String(args[0])}`));
+      }
+
+      call += 1;
+
+      return call === 2
+        ? Promise.reject(new Error("one dropped request"))
+        : Promise.resolve({ status: "PAIRING_REQUIRED", qr: "wa-code", detail: null } as never);
+    });
+
+    renderPage();
+    await waitFor(() => expect(qr()).toBeInTheDocument());
+    await waitFor(() => expect(call).toBeGreaterThan(1), { timeout: 6_000 });
+
+    expect(qr()).toBeInTheDocument();
+    // The failure used to swap the QR for an error with a retry button.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  }, 10_000);
 });

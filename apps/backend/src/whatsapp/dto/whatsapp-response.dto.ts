@@ -60,4 +60,13 @@ export class WhatsAppPairingResponseDto {
       "The code to render as a QR, or null. Present only while the status is PAIRING_REQUIRED — never during an ordinary reconnect, where scanning is not what is needed.",
   })
   qr!: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    example: "the connection dropped (440); retrying in 30s",
+    description:
+      "Why the service is in this state, as it reported it: the disconnect code and the next retry. Null while connected. Never a credential, a path or a phone number.",
+  })
+  detail!: string | null;
 }

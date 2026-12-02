@@ -63,6 +63,11 @@ export interface WhatsAppPairing {
   status: WhatsAppStatus;
   /** Null unless the status is PAIRING_REQUIRED. */
   qr: string | null;
+  /**
+   * The service's own reason for its state — the disconnect code and the next
+   * retry. Null while connected; absent from an older backend.
+   */
+  detail?: string | null;
 }
 
 /**

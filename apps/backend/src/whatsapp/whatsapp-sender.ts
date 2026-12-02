@@ -91,6 +91,12 @@ export interface WhatsAppPairing {
   readonly status: WhatsAppStatus;
   /** Null unless pairing is genuinely required. Never a stale code. */
   readonly qr: string | null;
+  /**
+   * Why the service is in this state, as it reported it — the close code and
+   * the next retry, e.g. `the connection dropped (440); retrying in 30s`.
+   * Null while connected or when the service gave none.
+   */
+  readonly detail: string | null;
 }
 
 export interface WhatsAppSender {

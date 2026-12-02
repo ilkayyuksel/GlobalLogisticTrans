@@ -79,6 +79,7 @@ async function route(
     sendJson(response, 200, {
       status: connection.status(),
       qr: connection.pendingQrCode(),
+      detail: connection.statusDetail(),
     });
 
     return;

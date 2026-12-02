@@ -125,12 +125,13 @@ export class HttpWhatsAppSender implements WhatsAppSender {
       const response = await this.call("/pairing", {}, STATUS_TIMEOUT_MS);
 
       if (!response.ok) {
-        return { status: WhatsAppStatus.ERROR, qr: null };
+        return { status: WhatsAppStatus.ERROR, qr: null, detail: null };
       }
 
       const body = (await response.json()) as {
         status?: unknown;
         qr?: unknown;
+        detail?: unknown;
       };
       const status = toStatus(body.status);
 
@@ -148,13 +149,14 @@ export class HttpWhatsAppSender implements WhatsAppSender {
           body.qr.length > 0
             ? body.qr
             : null,
+        detail: status === WhatsAppStatus.CONNECTED ? null : toDetail(body.detail),
       };
     } catch (error: unknown) {
       this.logger.error("The WhatsApp service could not be reached for pairing", {
         failure: nameOf(error),
       });
 
-      return { status: WhatsAppStatus.ERROR, qr: null };
+      return { status: WhatsAppStatus.ERROR, qr: null, detail: null };
     }
   }
 
@@ -203,6 +205,34 @@ export class HttpWhatsAppSender implements WhatsAppSender {
       signal: AbortSignal.timeout(timeoutMs),
     });
   }
+}
+
+/** The longest reason passed on: the service's sentences are short. */
+const MAX_DETAIL_LENGTH = 200;
+
+/**
+ * The service's reason, as a single short line of text — or null. Bounded
+ * and stripped of control characters, because it ends up on a screen.
+ */
+function toDetail(value: unknown): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  const line = Array.from(value, (character) => (isControlCharacter(character) ? " " : character))
+    .join("")
+    .replace(/ {2,}/g, " ")
+    .trim()
+    .slice(0, MAX_DETAIL_LENGTH);
+
+  return line === "" ? null : line;
+}
+
+/** A character that would break the line or the screen: C0 controls and DEL. */
+function isControlCharacter(character: string): boolean {
+  const code = character.charCodeAt(0);
+
+  return code < 32 || code === 127;
 }
 
 /** Anything the service did not say clearly is an error, never a success. */

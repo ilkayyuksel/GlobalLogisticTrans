@@ -108,6 +108,7 @@ describe("relaying the WhatsApp pairing state", () => {
       await expect(sender.pairing()).resolves.toEqual({
         status: WhatsAppStatus.PAIRING_REQUIRED,
         qr: "wa-code",
+        detail: null,
       });
     });
 
@@ -116,7 +117,7 @@ describe("relaying the WhatsApp pairing state", () => {
      * the service adds later cannot leak through by default. This is the test
      * that would fail if somebody replaced the mapping with a spread.
      */
-    it("passes nothing but the status and the code", async () => {
+    it("passes nothing but the status, the code and the reason", async () => {
       mockService(200, {
         status: WhatsAppStatus.PAIRING_REQUIRED,
         qr: "wa-code",
@@ -129,7 +130,7 @@ describe("relaying the WhatsApp pairing state", () => {
 
       const relayed = await sender.pairing();
 
-      expect(Object.keys(relayed).sort()).toEqual(["qr", "status"]);
+      expect(Object.keys(relayed).sort()).toEqual(["detail", "qr", "status"]);
 
       const serialised = JSON.stringify(relayed);
 
@@ -152,7 +153,7 @@ describe("relaying the WhatsApp pairing state", () => {
       mockService(200, { status, qr: "stale-code" });
       const { sender } = buildSender();
 
-      await expect(sender.pairing()).resolves.toEqual({ status, qr: null });
+      await expect(sender.pairing()).resolves.toMatchObject({ status, qr: null });
     });
 
     it("treats an empty code as no code", async () => {
@@ -169,7 +170,56 @@ describe("relaying the WhatsApp pairing state", () => {
       await expect(sender.pairing()).resolves.toEqual({
         status: WhatsAppStatus.ERROR,
         qr: null,
+        detail: null,
       });
+    });
+  });
+
+  /*
+   * Why the service is reconnecting (December 2026): its own sentence, so an
+   * operator sees which close keeps it there. One short line, never more.
+   */
+  describe("the reason the service gives", () => {
+    it("is relayed while the service is not connected", async () => {
+      mockService(200, {
+        status: WhatsAppStatus.DISCONNECTED,
+        qr: null,
+        detail: "the connection dropped (440); retrying in 30s",
+      });
+      const { sender } = buildSender();
+
+      await expect(sender.pairing()).resolves.toEqual({
+        status: WhatsAppStatus.DISCONNECTED,
+        qr: null,
+        detail: "the connection dropped (440); retrying in 30s",
+      });
+    });
+
+    it("is withheld while connected", async () => {
+      mockService(200, { status: WhatsAppStatus.CONNECTED, qr: null, detail: "stale reason" });
+      const { sender } = buildSender();
+
+      expect((await sender.pairing()).detail).toBeNull();
+    });
+
+    it("is one bounded line: control characters become spaces, the length is capped", async () => {
+      mockService(200, {
+        status: WhatsAppStatus.ERROR,
+        qr: null,
+        detail: "first line" + String.fromCharCode(10) + "second" + String.fromCharCode(0) + "x".repeat(400),
+      });
+      const { sender } = buildSender();
+      const { detail } = await sender.pairing();
+
+      expect(detail).toMatch(/^first line second x+$/);
+      expect(detail!.length).toBe(200);
+    });
+
+    it.each([42, {}, "", "   "])("is null for a reason that is not text: %p", async (value) => {
+      mockService(200, { status: WhatsAppStatus.DISCONNECTED, qr: null, detail: value });
+      const { sender } = buildSender();
+
+      expect((await sender.pairing()).detail).toBeNull();
     });
   });
 
@@ -183,6 +233,7 @@ describe("relaying the WhatsApp pairing state", () => {
       await expect(sender.pairing()).resolves.toEqual({
         status: WhatsAppStatus.ERROR,
         qr: null,
+        detail: null,
       });
     });
 
@@ -209,6 +260,7 @@ describe("relaying the WhatsApp pairing state", () => {
       await expect(sender.pairing()).resolves.toEqual({
         status: WhatsAppStatus.ERROR,
         qr: null,
+        detail: null,
       });
     });
   });
@@ -218,6 +270,7 @@ describe("relaying the WhatsApp pairing state", () => {
     await expect(new DisabledWhatsAppSender().pairing()).resolves.toEqual({
       status: WhatsAppStatus.DISABLED,
       qr: null,
+      detail: null,
     });
   });
 });

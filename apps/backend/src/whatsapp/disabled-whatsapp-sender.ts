@@ -39,6 +39,6 @@ export class DisabledWhatsAppSender implements WhatsAppSender {
 
   /** Nothing to pair with: there is no service running to pair against. */
   async pairing(): Promise<WhatsAppPairing> {
-    return { status: WhatsAppStatus.DISABLED, qr: null };
+    return { status: WhatsAppStatus.DISABLED, qr: null, detail: null };
   }
 }

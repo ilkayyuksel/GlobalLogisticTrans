@@ -113,8 +113,8 @@ export class WhatsAppStatusController {
   })
   @ApiOkResponse({ type: WhatsAppPairingResponseDto })
   async pairing(): Promise<WhatsAppPairingResponseDto> {
-    const { status, qr } = await this.tripWhatsAppService.pairing();
+    const { status, qr, detail } = await this.tripWhatsAppService.pairing();
 
-    return { status, qr };
+    return { status, qr, detail };
   }
 }

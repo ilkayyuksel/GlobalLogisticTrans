@@ -585,6 +585,7 @@ const nl = {
   "settings.pricing.routes.sync.done": "Prijzen gesynchroniseerd.",
   "settings.pricing.routes.sync.failed": "Synchroniseren mislukt.",
   "navigation.pricingSettings": "Prijzen",
+  "navigation.whatsapp": "Whatsapp",
 
   "ritten.payment.paid": "Betaald",
   "ritten.payment.unpaid": "Niet betaald",
@@ -668,6 +669,13 @@ const nl = {
   "admin.whatsapp.step.linkDevice": "Apparaat koppelen",
   "admin.whatsapp.step.scan": "Scan deze QR-code",
   "admin.whatsapp.qrLabel": "QR-code om WhatsApp te koppelen",
+  "admin.whatsapp.qrPending": "Er wordt een nieuwe QR-code aangemaakt — die verschijnt hier vanzelf.",
+  "admin.whatsapp.qrExpired": "De QR-code is verlopen — een nieuwe code wordt automatisch opgehaald.",
+  "admin.whatsapp.reconnectingHint":
+    "Trano probeert automatisch opnieuw te verbinden. Moet WhatsApp opnieuw gekoppeld worden, dan verschijnt de QR-code hier vanzelf.",
+  "admin.whatsapp.errorHint":
+    "WhatsApp is op dit moment niet bereikbaar. Moet WhatsApp opnieuw gekoppeld worden, dan verschijnt de QR-code hier vanzelf.",
+  "admin.whatsapp.detailLabel": "Laatste melding van de WhatsApp-dienst",
   "admin.whatsapp.qrHint":
     "De QR-code vernieuwt vanzelf zolang de koppeling nog niet gelukt is.",
   "ritten.whatsapp.status.connected": "Verbonden",
@@ -1908,6 +1916,7 @@ const tr: Translations = {
   "settings.pricing.routes.sync.done": "Fiyatlar eşitlendi.",
   "settings.pricing.routes.sync.failed": "Eşitleme başarısız.",
   "navigation.pricingSettings": "Fiyatlar",
+  "navigation.whatsapp": "Whatsapp",
 
   "ritten.payment.paid": "Ödendi",
   "ritten.payment.unpaid": "Ödenmedi",
@@ -1979,6 +1988,13 @@ const tr: Translations = {
   "admin.whatsapp.step.linkDevice": "Cihaz bağla",
   "admin.whatsapp.step.scan": "Bu QR kodu okutun",
   "admin.whatsapp.qrLabel": "WhatsApp eşleştirme QR kodu",
+  "admin.whatsapp.qrPending": "Yeni bir QR kodu oluşturuluyor — burada kendiliğinden görünecek.",
+  "admin.whatsapp.qrExpired": "QR kodunun süresi doldu — yeni kod otomatik olarak alınıyor.",
+  "admin.whatsapp.reconnectingHint":
+    "Trano otomatik olarak yeniden bağlanmaya çalışıyor. WhatsApp'ın yeniden bağlanması gerekirse QR kodu burada kendiliğinden görünür.",
+  "admin.whatsapp.errorHint":
+    "WhatsApp şu anda erişilemiyor. WhatsApp'ın yeniden bağlanması gerekirse QR kodu burada kendiliğinden görünür.",
+  "admin.whatsapp.detailLabel": "WhatsApp hizmetinin son mesajı",
   "admin.whatsapp.qrHint":
     "Eşleştirme tamamlanana kadar QR kodu kendiliğinden yenilenir.",
   "ritten.whatsapp.status.connected": "BaÄlÄ±",

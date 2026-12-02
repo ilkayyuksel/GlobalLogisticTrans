@@ -61,7 +61,7 @@ class FakeSender implements WhatsAppSender {
   }
 
   async pairing(): Promise<WhatsAppPairing> {
-    return { status: this.result.status, qr: this.qr };
+    return { status: this.result.status, qr: this.qr, detail: null };
   }
 }
 

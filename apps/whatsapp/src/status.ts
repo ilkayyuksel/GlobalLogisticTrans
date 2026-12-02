@@ -55,6 +55,14 @@ export interface WhatsAppConnection {
    * the secret, and those never leave the volume.
    */
   pendingQrCode(): string | null;
+  /**
+   * Why the connection is in its current state, as the transition reported it
+   * — e.g. `the connection dropped (440); retrying in 30s`. Null while
+   * connected. Built from disconnect codes and error NAMES only: never a
+   * credential, a path, a QR or a phone number. It lets an operator see which
+   * close keeps the service reconnecting instead of guessing.
+   */
+  statusDetail(): string | null;
   sendDocument(request: SendDocumentRequest): Promise<void>;
   close(): Promise<void>;
 }
