@@ -676,6 +676,8 @@ const nl = {
   "admin.whatsapp.errorHint":
     "WhatsApp is op dit moment niet bereikbaar. Moet WhatsApp opnieuw gekoppeld worden, dan verschijnt de QR-code hier vanzelf.",
   "admin.whatsapp.detailLabel": "Laatste melding van de WhatsApp-dienst",
+  "admin.whatsapp.reconnectAttempt": "Opnieuw verbinden — poging {attempt}/{max}",
+  "admin.whatsapp.reconnectStopped": "Opnieuw verbinden gestopt — scan de QR-code om WhatsApp opnieuw te koppelen.",
   "admin.whatsapp.qrHint":
     "De QR-code vernieuwt vanzelf zolang de koppeling nog niet gelukt is.",
   "ritten.whatsapp.status.connected": "Verbonden",
@@ -1995,6 +1997,8 @@ const tr: Translations = {
   "admin.whatsapp.errorHint":
     "WhatsApp şu anda erişilemiyor. WhatsApp'ın yeniden bağlanması gerekirse QR kodu burada kendiliğinden görünür.",
   "admin.whatsapp.detailLabel": "WhatsApp hizmetinin son mesajı",
+  "admin.whatsapp.reconnectAttempt": "Yeniden bağlanılıyor — deneme {attempt}/{max}",
+  "admin.whatsapp.reconnectStopped": "Yeniden bağlanma durduruldu — WhatsApp'ı yeniden bağlamak için QR kodunu tarayın.",
   "admin.whatsapp.qrHint":
     "Eşleştirme tamamlanana kadar QR kodu kendiliğinden yenilenir.",
   "ritten.whatsapp.status.connected": "BaÄlÄ±",

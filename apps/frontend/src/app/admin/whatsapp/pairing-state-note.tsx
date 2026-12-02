@@ -14,6 +14,10 @@ import type { TranslationKey } from "@/lib/i18n/translations";
  *                                  out to be needed, the QR appears here
  *   ERROR                          not available; the same promise
  *
+ * The automatic reconnects are counted (at most five, December 2026): while
+ * they run the attempt is named ("poging 3/5"); once they ran out the page
+ * says reconnecting stopped and the new QR — drawn above — is to be scanned.
+ *
  * Nothing here asks for a click: the page polls, and the QR shows up the
  * moment the service offers one. The service's own reason — the disconnect
  * code and the next retry — is shown beside it, so a reconnect that never
@@ -22,13 +26,19 @@ import type { TranslationKey } from "@/lib/i18n/translations";
 export function PairingStateNote({ pairing, qrExpired }: { pairing: WhatsAppPairing; qrExpired: boolean }) {
   const t = useTranslation();
   const hint = hintFor(pairing, qrExpired);
+  const progress = reconnectLine(pairing, t);
 
-  if (hint === null && !pairing.detail) {
+  if (hint === null && progress === null && !pairing.detail) {
     return null;
   }
 
   return (
     <div className="space-y-2" data-testid="whatsapp-state-note">
+      {progress !== null ? (
+        <p className="text-sm font-medium text-foreground" data-testid="whatsapp-reconnect">
+          {progress}
+        </p>
+      ) : null}
       {hint !== null ? <p className="text-sm text-secondary">{t(hint)}</p> : null}
       {pairing.detail ? (
         <p className="text-xs text-muted">
@@ -37,6 +47,23 @@ export function PairingStateNote({ pairing, qrExpired }: { pairing: WhatsAppPair
       ) : null}
     </div>
   );
+}
+
+/** "Opnieuw verbinden — poging 3/5", or that reconnecting stopped; null otherwise. */
+function reconnectLine(pairing: WhatsAppPairing, t: (key: TranslationKey) => string): string | null {
+  const reconnect = pairing.reconnect ?? null;
+
+  if (reconnect === null || pairing.status === "CONNECTED") {
+    return null;
+  }
+
+  if (reconnect.exhausted) {
+    return t("admin.whatsapp.reconnectStopped");
+  }
+
+  return t("admin.whatsapp.reconnectAttempt")
+    .replace("{attempt}", String(reconnect.attempt))
+    .replace("{max}", String(reconnect.maxAttempts));
 }
 
 function hintFor(pairing: WhatsAppPairing, qrExpired: boolean): TranslationKey | null {

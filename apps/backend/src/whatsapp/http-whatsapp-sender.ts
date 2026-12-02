@@ -8,6 +8,7 @@ import {
   type SendDocumentCommand,
   type SendResult,
   type WhatsAppPairing,
+  type WhatsAppReconnectProgress,
   type WhatsAppSender,
 } from "./whatsapp-sender";
 
@@ -125,13 +126,14 @@ export class HttpWhatsAppSender implements WhatsAppSender {
       const response = await this.call("/pairing", {}, STATUS_TIMEOUT_MS);
 
       if (!response.ok) {
-        return { status: WhatsAppStatus.ERROR, qr: null, detail: null };
+        return { status: WhatsAppStatus.ERROR, qr: null, detail: null, reconnect: null };
       }
 
       const body = (await response.json()) as {
         status?: unknown;
         qr?: unknown;
         detail?: unknown;
+        reconnect?: unknown;
       };
       const status = toStatus(body.status);
 
@@ -150,13 +152,14 @@ export class HttpWhatsAppSender implements WhatsAppSender {
             ? body.qr
             : null,
         detail: status === WhatsAppStatus.CONNECTED ? null : toDetail(body.detail),
+        reconnect: status === WhatsAppStatus.CONNECTED ? null : toReconnectProgress(body.reconnect),
       };
     } catch (error: unknown) {
       this.logger.error("The WhatsApp service could not be reached for pairing", {
         failure: nameOf(error),
       });
 
-      return { status: WhatsAppStatus.ERROR, qr: null, detail: null };
+      return { status: WhatsAppStatus.ERROR, qr: null, detail: null, reconnect: null };
     }
   }
 
@@ -226,6 +229,29 @@ function toDetail(value: unknown): string | null {
     .slice(0, MAX_DETAIL_LENGTH);
 
   return line === "" ? null : line;
+}
+
+/** Well above the service's five: a larger figure is not a reconnect count. */
+const MAX_REPORTED_ATTEMPTS = 100;
+
+/**
+ * The service's reconnect progress, rebuilt field by field — or null for
+ * anything that is not a small whole attempt count with its maximum.
+ */
+function toReconnectProgress(value: unknown): WhatsAppReconnectProgress | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+
+  const { attempt, maxAttempts, exhausted } = value as Record<string, unknown>;
+  const isCount = (count: unknown): count is number =>
+    typeof count === "number" && Number.isInteger(count) && count >= 1 && count <= MAX_REPORTED_ATTEMPTS;
+
+  if (!isCount(attempt) || !isCount(maxAttempts) || attempt > maxAttempts || typeof exhausted !== "boolean") {
+    return null;
+  }
+
+  return { attempt, maxAttempts, exhausted };
 }
 
 /** A character that would break the line or the screen: C0 controls and DEL. */

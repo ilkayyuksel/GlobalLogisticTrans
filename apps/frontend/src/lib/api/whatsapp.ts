@@ -68,6 +68,19 @@ export interface WhatsAppPairing {
    * retry. Null while connected; absent from an older backend.
    */
   detail?: string | null;
+  /**
+   * The automatic reconnects of the current interruption — at most five, then
+   * a new pairing (December 2026). Null when none is running; absent from an
+   * older backend.
+   */
+  reconnect?: WhatsAppReconnectProgress | null;
+}
+
+export interface WhatsAppReconnectProgress {
+  attempt: number;
+  maxAttempts: number;
+  /** True once the last attempt failed and a new QR pairing took over. */
+  exhausted: boolean;
 }
 
 /**

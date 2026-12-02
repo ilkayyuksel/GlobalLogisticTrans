@@ -109,6 +109,7 @@ describe("relaying the WhatsApp pairing state", () => {
         status: WhatsAppStatus.PAIRING_REQUIRED,
         qr: "wa-code",
         detail: null,
+        reconnect: null,
       });
     });
 
@@ -130,7 +131,7 @@ describe("relaying the WhatsApp pairing state", () => {
 
       const relayed = await sender.pairing();
 
-      expect(Object.keys(relayed).sort()).toEqual(["detail", "qr", "status"]);
+      expect(Object.keys(relayed).sort()).toEqual(["detail", "qr", "reconnect", "status"]);
 
       const serialised = JSON.stringify(relayed);
 
@@ -171,6 +172,7 @@ describe("relaying the WhatsApp pairing state", () => {
         status: WhatsAppStatus.ERROR,
         qr: null,
         detail: null,
+        reconnect: null,
       });
     });
   });
@@ -185,6 +187,7 @@ describe("relaying the WhatsApp pairing state", () => {
         status: WhatsAppStatus.DISCONNECTED,
         qr: null,
         detail: "the connection dropped (440); retrying in 30s",
+        reconnect: null,
       });
       const { sender } = buildSender();
 
@@ -192,6 +195,7 @@ describe("relaying the WhatsApp pairing state", () => {
         status: WhatsAppStatus.DISCONNECTED,
         qr: null,
         detail: "the connection dropped (440); retrying in 30s",
+        reconnect: null,
       });
     });
 
@@ -223,6 +227,56 @@ describe("relaying the WhatsApp pairing state", () => {
     });
   });
 
+  /* December 2026: at most five automatic reconnects, then a new pairing. */
+  describe("the reconnect progress the service gives", () => {
+    it("is relayed while reconnecting, field by field", async () => {
+      mockService(200, {
+        status: WhatsAppStatus.DISCONNECTED,
+        qr: null,
+        detail: "the connection dropped (405); reconnect attempt 3/5 in 5s",
+        reconnect: { attempt: 3, maxAttempts: 5, exhausted: false, extra: "dropped" },
+      });
+      const { sender } = buildSender();
+
+      expect((await sender.pairing()).reconnect).toEqual({ attempt: 3, maxAttempts: 5, exhausted: false });
+    });
+
+    it("is relayed once the attempts ran out, beside the new QR", async () => {
+      mockService(200, {
+        status: WhatsAppStatus.PAIRING_REQUIRED,
+        qr: "fresh-qr",
+        detail: null,
+        reconnect: { attempt: 5, maxAttempts: 5, exhausted: true },
+      });
+      const { sender } = buildSender();
+
+      await expect(sender.pairing()).resolves.toMatchObject({
+        qr: "fresh-qr",
+        reconnect: { attempt: 5, maxAttempts: 5, exhausted: true },
+      });
+    });
+
+    it.each([
+      ["not an object", "3/5"],
+      ["a fraction", { attempt: 2.5, maxAttempts: 5, exhausted: false }],
+      ["beyond its maximum", { attempt: 6, maxAttempts: 5, exhausted: false }],
+      ["zero", { attempt: 0, maxAttempts: 5, exhausted: false }],
+      ["without its flag", { attempt: 1, maxAttempts: 5 }],
+    ])("is null for a value that is %s", async (_name, reconnect) => {
+      mockService(200, { status: WhatsAppStatus.DISCONNECTED, qr: null, detail: null, reconnect });
+      const { sender } = buildSender();
+
+      expect((await sender.pairing()).reconnect).toBeNull();
+    });
+
+    it("is withheld while connected", async () => {
+      mockService(200, { status: WhatsAppStatus.CONNECTED, qr: null, reconnect: { attempt: 1, maxAttempts: 5, exhausted: false } });
+      const { sender } = buildSender();
+
+      expect((await sender.pairing()).reconnect).toBeNull();
+    });
+  });
+
   describe("when the internal service cannot be reached", () => {
     it("reports an error rather than throwing at the controller", async () => {
       global.fetch = jest
@@ -234,6 +288,7 @@ describe("relaying the WhatsApp pairing state", () => {
         status: WhatsAppStatus.ERROR,
         qr: null,
         detail: null,
+        reconnect: null,
       });
     });
 
@@ -261,6 +316,7 @@ describe("relaying the WhatsApp pairing state", () => {
         status: WhatsAppStatus.ERROR,
         qr: null,
         detail: null,
+        reconnect: null,
       });
     });
   });
@@ -271,6 +327,7 @@ describe("relaying the WhatsApp pairing state", () => {
       status: WhatsAppStatus.DISABLED,
       qr: null,
       detail: null,
+      reconnect: null,
     });
   });
 });

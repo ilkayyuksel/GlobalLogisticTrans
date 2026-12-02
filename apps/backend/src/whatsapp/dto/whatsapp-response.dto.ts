@@ -69,4 +69,13 @@ export class WhatsAppPairingResponseDto {
       "Why the service is in this state, as it reported it: the disconnect code and the next retry. Null while connected. Never a credential, a path or a phone number.",
   })
   detail!: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: Object,
+    example: { attempt: 3, maxAttempts: 5, exhausted: false },
+    description:
+      "The automatic reconnects of the current interruption: which attempt is running, out of how many, and whether they ran out (then a new pairing and QR took over). Null when none is running.",
+  })
+  reconnect!: { attempt: number; maxAttempts: number; exhausted: boolean } | null;
 }

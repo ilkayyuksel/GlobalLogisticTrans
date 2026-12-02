@@ -418,3 +418,92 @@ describe("when the connection drops and re-linking may be needed", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   }, 10_000);
 });
+
+/*
+ * ── AT MOST FIVE AUTOMATIC RECONNECTS, THEN THE QR (December 2026) ──────────
+ * While the service reconnects the attempt is named; once the fifth failed the
+ * page says reconnecting stopped and shows the new QR by itself.
+ */
+describe("the automatic reconnects and what follows them", () => {
+  const note = () => screen.queryByTestId("whatsapp-state-note");
+  const progress = () => screen.queryByTestId("whatsapp-reconnect");
+
+  it.each([1, 2, 3, 4, 5])("names reconnect attempt %i of 5 while reconnecting", async (attempt) => {
+    respond({
+      status: "DISCONNECTED",
+      qr: null,
+      detail: `the connection dropped (405); reconnect attempt ${attempt}/5 in 30s`,
+      reconnect: { attempt, maxAttempts: 5, exhausted: false },
+    } as never);
+    renderPage();
+
+    await waitFor(() => expect(progress()).toHaveTextContent(`Opnieuw verbinden — poging ${attempt}/5`));
+    expect(qr()).not.toBeInTheDocument();
+  });
+
+  it("9. after the fifth failure: says reconnecting stopped and shows the new QR without a click", async () => {
+    respond(
+      {
+        status: "DISCONNECTED",
+        qr: null,
+        detail: "the connection dropped (405); reconnect attempt 5/5 in 30s",
+        reconnect: { attempt: 5, maxAttempts: 5, exhausted: false },
+      } as never,
+      {
+        status: "PAIRING_REQUIRED",
+        qr: "fresh-qr",
+        detail: "5 automatic reconnects failed (405); a new pairing is needed",
+        reconnect: { attempt: 5, maxAttempts: 5, exhausted: true },
+      } as never,
+    );
+    renderPage();
+
+    await waitFor(() => expect(qr()).toBeInTheDocument(), { timeout: 6_000 });
+    expect(progress()).toHaveTextContent("Opnieuw verbinden gestopt — scan de QR-code om WhatsApp opnieuw te koppelen.");
+    // No "reconnecting by itself" any more, and nothing to press.
+    expect(note()).not.toHaveTextContent("Trano probeert automatisch opnieuw te verbinden");
+    expect(screen.getByText("Scan deze QR-code")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("stopped, the new QR not there yet: says it is being made, never a blank card", async () => {
+    respond({
+      status: "PAIRING_REQUIRED",
+      qr: null,
+      detail: "5 automatic reconnects failed (405); a new pairing is needed",
+      reconnect: { attempt: 5, maxAttempts: 5, exhausted: true },
+    } as never);
+    renderPage();
+
+    await waitFor(() => expect(progress()).toHaveTextContent("Opnieuw verbinden gestopt"));
+    expect(note()).toHaveTextContent("Er wordt een nieuwe QR-code aangemaakt");
+    expect(qr()).not.toBeInTheDocument();
+  });
+
+  it("the scan connects: the QR and the attempt line go, 'Verbonden' shows", async () => {
+    respond(
+      {
+        status: "PAIRING_REQUIRED",
+        qr: "fresh-qr",
+        detail: null,
+        reconnect: { attempt: 5, maxAttempts: 5, exhausted: true },
+      } as never,
+      { status: "CONNECTED", qr: null, detail: null, reconnect: null } as never,
+    );
+    renderPage();
+
+    await waitFor(() => expect(qr()).toBeInTheDocument());
+    await waitFor(async () => expect(await status()).toHaveTextContent("Verbonden"), { timeout: 6_000 });
+
+    expect(qr()).not.toBeInTheDocument();
+    expect(progress()).not.toBeInTheDocument();
+  });
+
+  it("an older backend without the progress field: no crash, no attempt line", async () => {
+    respond({ status: "DISCONNECTED", qr: null, detail: null });
+    renderPage();
+
+    await waitFor(() => expect(note()).toBeInTheDocument());
+    expect(progress()).not.toBeInTheDocument();
+  });
+});
