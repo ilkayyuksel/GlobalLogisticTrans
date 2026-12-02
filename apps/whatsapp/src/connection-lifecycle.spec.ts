@@ -926,7 +926,7 @@ describe("the WhatsApp connection lifecycle", () => {
       drop(1, 428);
 
       expect(connection.status()).toBe(WhatsAppStatus.DISCONNECTED);
-      expect(connection.statusDetail()).toContain("retrying in 2s");
+      expect(connection.statusDetail()).toContain("reconnect attempt 2/5 in 2s");
       // One armed retry, never two.
       expect(scheduler.active()).toBe(1);
     });
@@ -943,6 +943,228 @@ describe("the WhatsApp connection lifecycle", () => {
       expect(connection.status()).toBe(WhatsAppStatus.CONNECTED);
       expect(connection.pendingQrCode()).toBeNull();
       expect(connection.statusDetail()).toBeNull();
+    });
+  });
+
+  /*
+   * ── AT MOST FIVE AUTOMATIC RECONNECTS, THEN A NEW QR (owner, December 2026) ─
+   * The screenshot's case: every reconnect closes with 405 and the service said
+   * "retrying in 30s" for ever. Now one interruption gets five automatic
+   * reconnects; when the fifth fails too, the timers stop, the session is
+   * cleared and a fresh socket offers a QR — no button, no sixth attempt.
+   */
+  describe("at most five automatic reconnects", () => {
+    /** Runs the armed reconnect and lets its socket close again with `code`. */
+    function failNextAttempt(code: number | null): void {
+      scheduler.runLatest();
+      drop(sockets.length - 1, code);
+    }
+
+    /** Connected with a saved session, then dropped: reconnect attempt 1 is armed. */
+    async function connectedThenDropped(code: number | null): Promise<void> {
+      connect();
+      sockets[0].emitCredsUpdate();
+      await waitUntil(() => auth.writes() > 0, "the session to be written");
+      drop(0, code);
+    }
+
+    it("1. a healthy connection schedules nothing and reports no attempts", () => {
+      connect();
+
+      expect(scheduler.active()).toBe(0);
+      expect(connection.reconnectProgress()).toBeNull();
+      expect(sockets).toHaveLength(1);
+    });
+
+    it("2/3/4. counts each reconnect once: attempt 1 after the drop, 2 to 5 after each failure", async () => {
+      await connectedThenDropped(405);
+
+      expect(connection.reconnectProgress()).toEqual({ attempt: 1, maxAttempts: 5, exhausted: false });
+      expect(connection.statusDetail()).toContain("reconnect attempt 1/5");
+
+      for (const attempt of [2, 3, 4, 5]) {
+        failNextAttempt(405);
+
+        expect(connection.status()).toBe(WhatsAppStatus.DISCONNECTED);
+        expect(connection.reconnectProgress()).toEqual({ attempt, maxAttempts: 5, exhausted: false });
+        expect(scheduler.active()).toBe(1);
+      }
+      // The session is untouched while attempts remain.
+      expect(await readdir(directory)).toContain("creds.json");
+    });
+
+    it("5/6/7/8. the screenshot's 405: after the fifth failure no sixth attempt — the session is cleared and a QR offered", async () => {
+      await connectedThenDropped(405);
+      for (let attempt = 2; attempt <= 5; attempt += 1) {
+        failNextAttempt(405);
+      }
+      // Attempt 5 opens its socket; only then is the count of sockets taken.
+      scheduler.runLatest();
+      const socketsBefore = sockets.length;
+
+      drop(sockets.length - 1, 405);
+
+      // No timer left: nothing will try a sixth time.
+      expect(scheduler.active()).toBe(0);
+      expect(connection.status()).toBe(WhatsAppStatus.PAIRING_REQUIRED);
+      expect(connection.statusDetail()).toContain("5 automatic reconnects failed");
+      expect(connection.statusDetail()).not.toContain("retrying");
+
+      await waitUntil(() => sockets.length > socketsBefore, "the session to be cleared and a fresh socket opened");
+
+      // Only the WhatsApp session files went; the directory itself stays.
+      expect(await readdir(directory)).not.toContain("creds.json");
+      expect(scheduler.active()).toBe(0);
+      expect(connection.reconnectProgress()).toEqual({ attempt: 5, maxAttempts: 5, exhausted: true });
+
+      sockets[sockets.length - 1].emitConnectionUpdate({ qr: "fresh-qr" });
+
+      expect(connection.status()).toBe(WhatsAppStatus.PAIRING_REQUIRED);
+      expect(connection.pendingQrCode()).toBe("fresh-qr");
+    });
+
+    it("11. repeated close events of one attempt count it once", async () => {
+      await connectedThenDropped(405);
+      scheduler.runLatest();
+
+      const attemptSocket = sockets.length - 1;
+
+      drop(attemptSocket, 405);
+      drop(attemptSocket, 405);
+      drop(attemptSocket, 405);
+
+      expect(connection.reconnectProgress()).toEqual({ attempt: 2, maxAttempts: 5, exhausted: false });
+      expect(scheduler.active()).toBe(1);
+    });
+
+    it("10. reading the status or the QR never counts or schedules anything", async () => {
+      await connectedThenDropped(405);
+
+      for (let read = 0; read < 20; read += 1) {
+        connection.status();
+        connection.pendingQrCode();
+        connection.statusDetail();
+        connection.reconnectProgress();
+      }
+
+      expect(connection.reconnectProgress()).toEqual({ attempt: 1, maxAttempts: 5, exhausted: false });
+      expect(scheduler.active()).toBe(1);
+      expect(sockets).toHaveLength(1);
+    });
+
+    it("12/13. a success at attempt 3 resets the count; a later drop gets five again", async () => {
+      await connectedThenDropped(428);
+      failNextAttempt(428);
+      scheduler.runLatest();
+      connect(sockets.length - 1);
+
+      expect(connection.status()).toBe(WhatsAppStatus.CONNECTED);
+      expect(connection.reconnectProgress()).toBeNull();
+
+      drop(sockets.length - 1, 428);
+
+      expect(connection.reconnectProgress()).toEqual({ attempt: 1, maxAttempts: 5, exhausted: false });
+      expect(await readdir(directory)).toContain("creds.json");
+    });
+
+    it("14. a QR expiring during the new pairing is replaced and does not count", async () => {
+      await connectedThenDropped(405);
+      for (let attempt = 1; attempt <= 5; attempt += 1) {
+        failNextAttempt(405);
+      }
+      await waitUntil(() => connection.reconnectProgress()?.exhausted === true && sockets.length > 6, "the fresh socket");
+
+      const pairing = sockets.length - 1;
+
+      sockets[pairing].emitConnectionUpdate({ qr: "qr-1" });
+      drop(pairing, DisconnectCode.TIMED_OUT);
+      sockets[sockets.length - 1].emitConnectionUpdate({ qr: "qr-2" });
+
+      expect(connection.pendingQrCode()).toBe("qr-2");
+      expect(connection.status()).toBe(WhatsAppStatus.PAIRING_REQUIRED);
+      expect(scheduler.active()).toBe(0);
+    });
+
+    it("18. a pairing socket that drops before showing a QR retries on the backoff, stays PAIRING_REQUIRED, and never re-clears", async () => {
+      await connectedThenDropped(405);
+      for (let attempt = 1; attempt <= 5; attempt += 1) {
+        failNextAttempt(405);
+      }
+      await waitUntil(() => sockets.length > 6, "the fresh socket");
+      const loads = auth.loadAuthState.mock.calls.length;
+
+      for (let drops = 0; drops < 8; drops += 1) {
+        drop(sockets.length - 1, 405);
+
+        expect(connection.status()).toBe(WhatsAppStatus.PAIRING_REQUIRED);
+        expect(scheduler.active()).toBe(1);
+
+        scheduler.runLatest();
+      }
+
+      // No new clear and no new auth state: only sockets, one at a time, on the backoff.
+      expect(auth.loadAuthState.mock.calls.length).toBe(loads);
+      expect(connection.reconnectProgress()).toEqual({ attempt: 5, maxAttempts: 5, exhausted: true });
+    });
+
+    it("9/17. scanning the new QR connects, resets everything, and sending works again", async () => {
+      await connectedThenDropped(405);
+      for (let attempt = 1; attempt <= 5; attempt += 1) {
+        failNextAttempt(405);
+      }
+      await waitUntil(() => sockets.length > 6, "the fresh socket");
+
+      const fresh = sockets.length - 1;
+
+      sockets[fresh].emitConnectionUpdate({ qr: "fresh-qr" });
+      sockets[fresh].emitCredsUpdate();
+      connect(fresh);
+
+      expect(connection.status()).toBe(WhatsAppStatus.CONNECTED);
+      expect(connection.pendingQrCode()).toBeNull();
+      expect(connection.reconnectProgress()).toBeNull();
+
+      await connection.sendDocument({ phoneNumber: "32470000000", filename: "order.pdf", caption: "", content: Buffer.from("%PDF") });
+
+      expect(sockets[fresh].sent).toHaveLength(1);
+    });
+
+    it("15. an interruption the first reconnect repairs keeps the session and offers no QR", async () => {
+      await connectedThenDropped(428);
+      scheduler.runLatest();
+      connect(1);
+
+      expect(connection.status()).toBe(WhatsAppStatus.CONNECTED);
+      expect(connection.pendingQrCode()).toBeNull();
+      expect(auth.loadAuthState).toHaveBeenCalledTimes(1);
+      expect(await readdir(directory)).toContain("creds.json");
+    });
+
+    it("16. never two live sockets: each attempt opens exactly one, only after the previous closed", async () => {
+      await connectedThenDropped(405);
+
+      for (let attempt = 1; attempt <= 4; attempt += 1) {
+        const before = sockets.length;
+
+        failNextAttempt(405);
+
+        expect(sockets.length).toBe(before + 1);
+        expect(scheduler.active()).toBeLessThanOrEqual(1);
+      }
+    });
+
+    it("20. shutting down mid-ladder cancels the timer; a restart starts afresh with the session", async () => {
+      await connectedThenDropped(405);
+      failNextAttempt(405);
+      await connection.close();
+
+      expect(scheduler.active()).toBe(0);
+
+      await start();
+
+      expect(connection.reconnectProgress()).toBeNull();
+      expect(sockets).toHaveLength(1);
+      expect(await readdir(directory)).toContain("creds.json");
     });
   });
 });

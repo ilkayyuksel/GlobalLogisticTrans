@@ -173,6 +173,16 @@ export function decideAfterClose(
  */
 const BACKOFF_LADDER_MS: readonly number[] = [1_000, 2_000, 5_000, 10_000, 30_000];
 
+/**
+ * How many automatic reconnects one interruption gets (owner, December 2026).
+ *
+ * When the fifth one fails too, the service stops reconnecting and starts a
+ * fresh pairing: the stored session is cleared and a new QR is offered, so an
+ * operator scans instead of watching "retrying in 30s" for days — the 405
+ * case. A successful open resets the count; a later drop gets five again.
+ */
+export const MAX_RECONNECT_ATTEMPTS = 5;
+
 export const MAXIMUM_BACKOFF_MS = BACKOFF_LADDER_MS[BACKOFF_LADDER_MS.length - 1];
 
 /**

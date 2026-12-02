@@ -80,6 +80,7 @@ async function route(
       status: connection.status(),
       qr: connection.pendingQrCode(),
       detail: connection.statusDetail(),
+      reconnect: connection.reconnectProgress(),
     });
 
     return;

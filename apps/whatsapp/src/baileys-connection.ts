@@ -9,12 +9,14 @@ import { createCredentialWriter } from "./credential-writer";
 import { toJid } from "./jid";
 import {
   CloseAction,
+  MAX_RECONNECT_ATTEMPTS,
   backoffDelayMs,
   decideAfterClose,
 } from "./reconnect-policy";
 import {
   WhatsAppStatus,
   WhatsAppUnavailableError,
+  type ReconnectProgress,
   type SendDocumentRequest,
   type WhatsAppConnection,
 } from "./status";
@@ -137,6 +139,20 @@ export async function createBaileysConnection(
   let consecutiveFailures = 0;
 
   /**
+   * The automatic reconnects of the CURRENT interruption, 0 when none is
+   * running (owner, December 2026: at most `MAX_RECONNECT_ATTEMPTS`).
+   *
+   * Separate from `consecutiveFailures`, which paces the backoff and is shared
+   * with retries of a fresh pairing. Only a scheduled reconnect after an
+   * ordinary drop counts here — never a status read, a QR rotation or a
+   * pairing socket — and each closed socket is counted once (`closeHandled`).
+   * Reset by a successful open.
+   */
+  let reconnectAttempts = 0;
+  /** True once the attempts ran out and a fresh pairing took over, until a socket opens. */
+  let reconnectExhausted = false;
+
+  /**
    * Which socket is current.
    *
    * Incremented every time a socket is created or abandoned, so a late event
@@ -211,12 +227,26 @@ export async function createBaileysConnection(
       credentials.save();
     });
 
+    /*
+     * A socket closes once. A repeated close event from the same socket must
+     * neither schedule a second reconnect nor count as a second failed attempt.
+     */
+    let closeHandled = false;
+
     socket.ev.on("connection.update", (update) => {
       // A socket that has been superseded still emits. Its events describe a
       // connection nobody is using, and acting on them is what produces two
       // live sockets.
       if (thisGeneration !== generation) {
         return;
+      }
+
+      if (update.connection === "close") {
+        if (closeHandled) {
+          return;
+        }
+
+        closeHandled = true;
       }
 
       if (update.qr) {
@@ -254,6 +284,9 @@ export async function createBaileysConnection(
     // Reset here, not on the attempt: a link that drops once an hour should
     // always retry after one second rather than inheriting yesterday's ladder.
     consecutiveFailures = 0;
+    // A later interruption gets its full set of automatic reconnects again.
+    reconnectAttempts = 0;
+    reconnectExhausted = false;
     report(WhatsAppStatus.CONNECTED, null);
   }
 
@@ -295,7 +328,7 @@ export async function createBaileysConnection(
         return;
 
       case CloseAction.PAIRING_REQUIRED:
-        void startFreshPairing(statusCode);
+        void startFreshPairing(statusCode, "WhatsApp reported the session invalid");
 
         return;
 
@@ -331,11 +364,44 @@ export async function createBaileysConnection(
   }
 
   function scheduleReconnect(statusCode: number | null): void {
+    /*
+     * A socket opened only to obtain a QR is not a reconnect: there is no
+     * session to recover. Its drop retries on the backoff, stays
+     * PAIRING_REQUIRED — the operator still has to scan — and is not counted.
+     */
+    if (status === WhatsAppStatus.PAIRING_REQUIRED) {
+      const delayMs = nextBackoffMs();
+
+      report(
+        WhatsAppStatus.PAIRING_REQUIRED,
+        `the pairing connection dropped (${statusCode ?? "network"}); a new QR code in ${Math.round(delayMs / 1000)}s`,
+      );
+      armRetry(delayMs, open);
+
+      return;
+    }
+
+    /*
+     * The last automatic reconnect failed as well (owner, December 2026): no
+     * further attempt. Every armed timer is cancelled and a fresh pairing
+     * starts — the one path that clears the session — so a new QR appears by
+     * itself instead of "retrying in 30s" for ever.
+     */
+    if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+      cancelReconnect();
+      reconnectExhausted = true;
+      void startFreshPairing(statusCode, `${MAX_RECONNECT_ATTEMPTS} automatic reconnects failed`);
+
+      return;
+    }
+
+    reconnectAttempts += 1;
+
     const delayMs = nextBackoffMs();
 
     report(
       WhatsAppStatus.DISCONNECTED,
-      `the connection dropped (${statusCode ?? "network"}); retrying in ${Math.round(delayMs / 1000)}s`,
+      `the connection dropped (${statusCode ?? "network"}); reconnect attempt ${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS} in ${Math.round(delayMs / 1000)}s`,
     );
 
     armRetry(delayMs, open);
@@ -393,11 +459,11 @@ export async function createBaileysConnection(
     );
   }
 
-  async function startFreshPairing(statusCode: number | null): Promise<void> {
+  async function startFreshPairing(statusCode: number | null, cause: string): Promise<void> {
     pendingQr = null;
     report(
       WhatsAppStatus.PAIRING_REQUIRED,
-      `WhatsApp reported the session invalid (${statusCode ?? "unknown"}); a new pairing is needed`,
+      `${cause} (${statusCode ?? "unknown"}); a new pairing is needed`,
     );
 
     let stage: FreshPairingStage = "flushing the pending save";
@@ -448,7 +514,7 @@ export async function createBaileysConnection(
         `${stage} failed (${describeFailure(error)}); retrying in ${Math.round(delayMs / 1000)}s`,
       );
 
-      armRetry(delayMs, () => void startFreshPairing(statusCode));
+      armRetry(delayMs, () => void startFreshPairing(statusCode, cause));
 
       return;
     }
@@ -473,6 +539,16 @@ export async function createBaileysConnection(
       status === WhatsAppStatus.PAIRING_REQUIRED ? pendingQr : null,
 
     statusDetail: () => (status === WhatsAppStatus.CONNECTED ? null : lastDetail),
+
+    reconnectProgress: (): ReconnectProgress | null => {
+      if (reconnectExhausted) {
+        return { attempt: MAX_RECONNECT_ATTEMPTS, maxAttempts: MAX_RECONNECT_ATTEMPTS, exhausted: true };
+      }
+
+      return reconnectAttempts > 0 && status !== WhatsAppStatus.CONNECTED
+        ? { attempt: reconnectAttempts, maxAttempts: MAX_RECONNECT_ATTEMPTS, exhausted: false }
+        : null;
+    },
 
     async sendDocument(request: SendDocumentRequest): Promise<void> {
       /*

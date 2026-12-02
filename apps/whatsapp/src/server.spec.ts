@@ -5,6 +5,7 @@ import { createWhatsAppServer } from "./server";
 import {
   WhatsAppStatus,
   WhatsAppUnavailableError,
+  type ReconnectProgress,
   type SendDocumentRequest,
   type WhatsAppConnection,
 } from "./status";
@@ -28,6 +29,7 @@ class FakeConnection implements WhatsAppConnection {
     private currentStatus: WhatsAppStatus = WhatsAppStatus.CONNECTED,
     private qr: string | null = null,
     private detail: string | null = null,
+    private progress: ReconnectProgress | null = null,
   ) {}
 
   status(): WhatsAppStatus {
@@ -40,6 +42,10 @@ class FakeConnection implements WhatsAppConnection {
 
   statusDetail(): string | null {
     return this.detail;
+  }
+
+  reconnectProgress(): ReconnectProgress | null {
+    return this.progress;
   }
 
   async sendDocument(request: SendDocumentRequest): Promise<void> {
@@ -168,6 +174,7 @@ describe("the WhatsApp service's HTTP interface", () => {
         status: WhatsAppStatus.PAIRING_REQUIRED,
         qr: "qr-payload",
         detail: null,
+        reconnect: null,
       });
     });
 
@@ -182,6 +189,21 @@ describe("the WhatsApp service's HTTP interface", () => {
         status: WhatsAppStatus.DISCONNECTED,
         qr: null,
         detail: "the connection dropped (440); retrying in 30s",
+        reconnect: null,
+      });
+    });
+
+    it("reports which automatic reconnect is running, and when they ran out", async () => {
+      started = await listening(
+        new FakeConnection(WhatsAppStatus.PAIRING_REQUIRED, "fresh-qr", null, { attempt: 5, maxAttempts: 5, exhausted: true }),
+      );
+
+      const response = await started.call("/pairing");
+
+      expect(response.body).toMatchObject({
+        status: WhatsAppStatus.PAIRING_REQUIRED,
+        qr: "fresh-qr",
+        reconnect: { attempt: 5, maxAttempts: 5, exhausted: true },
       });
     });
 

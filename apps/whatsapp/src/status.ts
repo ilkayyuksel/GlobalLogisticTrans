@@ -29,6 +29,14 @@ export const WhatsAppStatus = {
 export type WhatsAppStatus =
   (typeof WhatsAppStatus)[keyof typeof WhatsAppStatus];
 
+/** The automatic reconnects of one interruption, for the pairing screen. */
+export interface ReconnectProgress {
+  /** The attempt now scheduled or running, 1-based; equal to the maximum once exhausted. */
+  readonly attempt: number;
+  readonly maxAttempts: number;
+  readonly exhausted: boolean;
+}
+
 /** One PDF, addressed to one phone number. */
 export interface SendDocumentRequest {
   /** Digits only, country code first. Validated by the caller — see the backend. */
@@ -63,6 +71,12 @@ export interface WhatsAppConnection {
    * close keeps the service reconnecting instead of guessing.
    */
   statusDetail(): string | null;
+  /**
+   * Where the automatic reconnects of the current interruption stand, or null
+   * when none is under way and none has run out. `exhausted` is true once the
+   * last one failed and a fresh pairing took over.
+   */
+  reconnectProgress(): ReconnectProgress | null;
   sendDocument(request: SendDocumentRequest): Promise<void>;
   close(): Promise<void>;
 }
