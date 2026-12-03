@@ -106,6 +106,27 @@ export interface InvoicePriceComparison {
   readonly writtenValue: string | null;
 }
 
+/** One component of a transport whose EK is its total: information only, never written. */
+export interface InvoiceTripTotalPart {
+  readonly component: string;
+  /** 0.00 for an empty cell. */
+  readonly excelValue: string;
+  readonly excelCellEmpty: boolean;
+  readonly tranoValue: string;
+  /** Added into Trano's total; the Backload is shown and never added. */
+  readonly inTotal: boolean;
+}
+
+/**
+ * A normal Trip's line stating no Tarief and no Fuel: only its EK is compared,
+ * with Trano's total, and only its EK is written. The EK's own outcome is the
+ * EK entry of `comparisons`.
+ */
+export interface InvoiceTripTotal {
+  readonly parts: readonly InvoiceTripTotalPart[];
+  readonly tranoTotal: string;
+}
+
 export interface InvoicePricingDifference {
   readonly component: string;
   readonly kind: InvoiceDifferenceKind;
@@ -168,6 +189,8 @@ export interface InvoiceAuditRow {
    * order — the check's own comparison. Empty when the line was not compared.
    */
   readonly comparisons: readonly InvoicePriceComparison[];
+  /** Set only when the line's EK is compared with Trano's total; absent in older answers. */
+  readonly tripTotal?: InvoiceTripTotal | null;
   /** The line states no transport price: compared as €0, Trano's are filled in. */
   readonly transportPricesFilled: boolean;
   /** Null for a line that was not compared. */

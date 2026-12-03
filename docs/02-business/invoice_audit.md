@@ -152,8 +152,10 @@ whenever no transport line of the document names that Trip; a missing
 container is filled in red. Such a row states no Tarief and no Fuel, so
 neither is filled from Trano and the row is marked (`PRICES_MISSING`, see
 "Lines marked although compared"; owner, November 2026 — this used to fill
-them). EK lines stating the same values (week 41 R53–R54) are one transport
-over several rows, the EK of all of them compared once. When that EK must be
+them). Its EK is the transport's total, compared with Trano's (owner,
+December 2026: see "A normal Trip without Tarief and Fuel"); its EC number
+decides nothing. EK lines stating the same values (week 41 R53–R54) are one
+transport over several rows, the EK of all of them compared once. When that EK must be
 raised it is stated on several rows and cannot be placed: the EK is left as
 written and reported, and the transport's other prices are still written
 (owner, October 2026). The line is `NOT_DISTRIBUTABLE`: marked yellow and not
@@ -242,14 +244,14 @@ and the change plan the download is verified against all take their writes
 from it, and it refuses every write on a REVIEW line and the Backload and
 Others columns of a same-day line, whatever was planned.
 
-#### A normal Trip without Tarief and Fuel: the EK is the total (November 2026)
+#### A normal Trip without Tarief and Fuel: the EK is the total (November–December 2026)
 
 A Trip that is a Combination neither in Trano (no group) nor in the Excel (no
 `COMBINATION` marking, no `GEEN COMBI`), whose own transport line states no
 Tarief and no Fuel, is read as the customer stating the transport's TOTAL in
 its EK. Only then (`ekIsTripTotalWhenPricesMissing`, set in
 `pricing/trip-reconciliation.ts`; the comparison is `TRIP_TOTAL_IN_EK` in
-`pricing/invoice-reconciliation.ts`):
+`pricing/trip-total.ts`):
 
 - Trano's total is read from the stored snapshot, nothing priced again:
   effective Tarief + stored Fuel + Toll + Tunnel + Others + EK, each rounded
@@ -261,13 +263,26 @@ its EK. Only then (`ekIsTripTotalWhenPricesMissing`, set in
   their own EC lines are already taken off it, and a waiting time or the
   confirmations are in it once (`resolveEk`, `owedOnCostLine`).
 - The EK becomes `max(Trano total, Excel EK)` through the ordinary raise-only
-  rule: raised in red when Trano is higher, left alone when equal or lower.
+  rule: raised in red when Trano is higher, left alone when equal or lower. An
+  EK of €0,00 the customer wrote is a figure like any other.
+- An EMPTY EK cell always gets Trano's total, €0,00 included when the reliable
+  snapshot holds that (owner, December 2026).
 - No other column is compared or written: each is inside the total. Tarief and
   Fuel stay as received, and the row is marked `PRICES_MISSING`.
-- Remarks are completed as for any normal Trip.
+- Remarks are completed as for any normal Trip; an `EC <nr>` already in them
+  stays.
 - An EK line standing in as its transport's own line (`ekLineAsTransport`,
-  `matching/ec-transport-lines.ts`) never states a Tarief or Fuel and keeps its
-  EK rules. EK split over several rows stays `NOT_DISTRIBUTABLE` as before.
+  `matching/ec-transport-lines.ts`) is such a line too (owner, December 2026,
+  `DUBANR2821862`): `EK 256,29 · EC 4306886` and nothing else. Its EC number
+  plays no part — no confirmation looked up, no EC line made, nothing added to
+  or taken off the EK. Until then it was compared component by component, and
+  Toll, Tunnel, Backload and Others were written into its empty cells. A raise
+  of an EK split over several rows cannot be placed and stays
+  `NOT_DISTRIBUTABLE` as before.
+- The preview shows the components the total is added from, Excel beside
+  Trano, never adjusted, the Backload marked as not in the total; then Trano's
+  total against the Excel EK, the only outcome (`tripTotal` on the row,
+  `InvoiceTripTotalTable`).
 - A Trip without a usable price stays untouched apart from the yellow
   (`hasNoUsablePrice`). An ungrouped Trip whose snapshot carries a Backload is
   such a Trip (`price-reliability.ts`).

@@ -11,9 +11,11 @@ import { CORRECTED_TEXT_ARGB } from "./workbook/cell-marking";
  *
  * The EC lines keep their own numbers and amounts:
  *   * lines stating the container ARE the transport's line, over both rows
- *     (`ec-transport-lines.ts`): compared as one line, the EK on each. They
- *     state no Tarief and no Fuel, so neither is filled from Trano any more and
- *     the lines are marked (owner, November 2026 — this used to fill them);
+ *     (`ec-transport-lines.ts`). They state no Tarief and no Fuel, so neither
+ *     is filled from Trano and the lines are marked (owner, November 2026).
+ *     Their EK is the transport's TOTAL, compared with Trano's (owner, December
+ *     2026, `trip-total.ts`): the EC numbers decide nothing. A raise two rows
+ *     share cannot be placed on one, so it is not written;
  *   * lines stating none are EC charges, and the transport is added as its own
  *     line (`missing/`), carrying only the EK they do not already charge.
  */
@@ -65,15 +67,16 @@ describe("EC lines that are a transport's line, stating no Tarief or Fuel", () =
   const paymentsOf = (result: Awaited<ReturnType<InvoiceWorld["check"]>>["result"]) =>
     result.payments.filter((payment) => payment.tripId === "bousbecque");
 
-  it("1. one EC line stating the whole transport: no price filled, marked, its EK and EC number kept", async () => {
+  it("1. one EC line stating the whole transport: no price filled, marked, its EK raised to the total, its EC number kept", async () => {
     world.confirmations.splice(1, 1);
     world.ekOf.set("bousbecque", "110");
 
     const { result, cell } = await world.check([OTHER, ecLine("4220981", 110, CONTAINER)]);
 
     expect(result.rows[1]).toMatchObject({ status: "MATCHED", trip: { id: "bousbecque" }, transportPricesFilled: false, marks: ["PRICES_MISSING"] });
-    expect([cell(3, COLUMN.tarief).value, cell(3, COLUMN.fuel).value, cell(3, COLUMN.ek).value]).toEqual([null, null, 110]);
-    expect(isRed(cell(3, COLUMN.ek))).toBe(false);
+    // 200 + 30 + EK 110 = 340: the EC number neither adds nor removes anything.
+    expect([cell(3, COLUMN.tarief).value, cell(3, COLUMN.fuel).value, cell(3, COLUMN.ek).value]).toEqual([null, null, 340]);
+    expect(isRed(cell(3, COLUMN.ek))).toBe(true);
     expect(result.markedRowNumbers).toContain(3);
     expect(cell(3, COLUMN.remarks).value).toBe("EC 4220981");
   });
@@ -97,24 +100,25 @@ describe("EC lines that are a transport's line, stating no Tarief or Fuel", () =
       expect(paymentsOf(result)).toEqual([expect.objectContaining({ payable: false, rowNumbers: [3, 4] })]);
     });
 
-    it("keep EK 110 and EK 70 and their EC numbers: together they are the transport's EK, not raised or lowered", async () => {
+    it("keep EK 110 and EK 70 and their EC numbers: together they are short of the total, which neither row can carry alone", async () => {
       const { result, cell } = await checked();
 
       expect([cell(3, COLUMN.ek).value, cell(4, COLUMN.ek).value]).toEqual([110, 70]);
       expect([cell(3, COLUMN.remarks).value, cell(4, COLUMN.remarks).value]).toEqual(["EC 4220981", "EC 4220982"]);
-      // Compared over both rows: 110 + 70 against Trano's 180 — no change.
+      // Compared over both rows: 110 + 70 against Trano's total 200 + 30 + 180 = 410.
       expect(result.rows[1].comparisons.find((comparison) => comparison.component === "EK")).toMatchObject({
-        outcome: "UNCHANGED",
+        outcome: "NOT_PLACEABLE",
         excelValue: "180.00",
-        tranoValue: "180.00",
+        tranoValue: "410.00",
       });
+      expect(result.rows.slice(1).map((row) => row.pricingStatus)).toEqual(["NOT_DISTRIBUTABLE", "NOT_DISTRIBUTABLE"]);
     });
 
-    it("6. compare the EK and leave the missing Tarief and Fuel out of the comparison", async () => {
+    it("6. compare the EK with the total and leave the missing Tarief and Fuel out of the comparison", async () => {
       const { result } = await checked();
 
       expect(result.rows[1].comparisons).toEqual([
-        { component: "EK", outcome: "UNCHANGED", excelValue: "180.00", excelCellEmpty: false, tranoValue: "180.00", writtenValue: null },
+        { component: "EK", outcome: "NOT_PLACEABLE", excelValue: "180.00", excelCellEmpty: false, tranoValue: "410.00", writtenValue: null },
       ]);
     });
 
@@ -124,8 +128,8 @@ describe("EC lines that are a transport's line, stating no Tarief or Fuel", () =
 
       expect(again.result.missingTrips).toEqual([]);
       expect(again.result.rows.slice(1).map((row) => [row.pricingStatus, row.remarks])).toEqual([
-        ["MATCHED_NO_CHANGES", null],
-        ["MATCHED_NO_CHANGES", null],
+        ["NOT_DISTRIBUTABLE", null],
+        ["NOT_DISTRIBUTABLE", null],
       ]);
       expect([again.cell(3, COLUMN.tarief).value, again.cell(3, COLUMN.ek).value, again.cell(4, COLUMN.ek).value]).toEqual([
         null, 110, 70,

@@ -13,7 +13,8 @@ import type { InvoiceFixtureLine } from "./__fixtures__/invoice-workbook";
  *
  *   * R53-R54 are the transport's line (owner, October 2026): matched on their
  *     date and booking — never their EC numbers — one transport over the two
- *     rows, its prices filled on R53, the EK of both rows compared once.
+ *     rows, the EK of both rows compared once — with the transport's total
+ *     since December 2026 (`trip-total.ts`), which neither row can carry alone.
  *   * R42 never becomes that transport through the container it shares: a Trip
  *     EC lines name by their own booking is no misprint of R42's booking
  *     (`toCostLineClaims`).
@@ -75,12 +76,14 @@ describe("EC lines with no transport line of theirs are that transport's line, h
     expect(result.rows.slice(1).map((row) => row.marks)).toEqual([["PRICES_MISSING"], ["PRICES_MISSING"]]);
     expect(result.markedRowNumbers).toEqual(expect.arrayContaining([3, 4]));
     expect([cell(3, COLUMN.container).value, cell(4, COLUMN.container).value]).toEqual(["PVDU1106430", "PVDU1106430"]);
-    // Both EC charges kept: 110 + 70 is the transport's EK of 180, unchanged.
+    // Both EC charges kept: 110 + 70 falls short of the total 200 + 30 + 180, a
+    // raise neither row can carry alone, so nothing is written.
     expect([cell(3, COLUMN.ek).value, cell(4, COLUMN.ek).value]).toEqual([110, 70]);
     expect([cell(3, COLUMN.remarks).value, cell(4, COLUMN.remarks).value]).toEqual(["EC 4220981", "EC 4220982"]);
     expect(result.rows[1].comparisons.find((comparison) => comparison.component === "EK")).toMatchObject({
-      outcome: "UNCHANGED",
+      outcome: "NOT_PLACEABLE",
       excelValue: "180.00",
+      tranoValue: "410.00",
     });
     // The totals do not grow: no Tarief, no Fuel, no EK.
     const grew = (column: string) => {
@@ -147,9 +150,10 @@ describe("EC lines with no transport line of theirs are that transport's line, h
 
     expect(again.result.missingTrips).toEqual([]);
     expect(again.result.rows.slice(1).map((row) => [row.status, row.pricingStatus, row.remarks])).toEqual([
-      ["MATCHED", "MATCHED_NO_CHANGES", null],
-      ["MATCHED", "MATCHED_NO_CHANGES", null],
+      ["MATCHED", "NOT_DISTRIBUTABLE", null],
+      ["MATCHED", "NOT_DISTRIBUTABLE", null],
     ]);
+    expect([again.cell(3, COLUMN.ek).value, again.cell(4, COLUMN.ek).value]).toEqual([110, 70]);
   });
 
   describe("and what it still never does", () => {

@@ -234,15 +234,17 @@ function reconcileTrip(
 
 /**
  * A Combination on neither side — both agree, and no line of the Excel marks
- * one — charged on a transport line of its own. An EK line standing in as the
- * transport's line (`ekLineAsTransport`) never states a Tarief or Fuel and
- * keeps the EK rules it has (owner, November 2026).
+ * one — charged on a transport line of its own.
+ *
+ * An EK line standing in as the transport's line (`ekLineAsTransport`: an EK
+ * and `EC <nr>` in Remarks, nothing else) is such a line too (owner, December
+ * 2026, `DUBANR2821862`): its EK is the transport's total like any other's, and
+ * its EC number decides nothing. Left out, it was compared component by
+ * component and Toll, Tunnel, Backload and Others were written into its empty
+ * cells.
  */
 function isNormalTransportLine(transportRows: readonly InvoiceRowMatch[], mismatch: InvoiceLineMark | null): boolean {
-  return (
-    mismatch === null &&
-    transportRows.every((match) => match.combination === null && match.row.ekLineAsTransport !== true)
-  );
+  return mismatch === null && transportRows.every((match) => match.combination === null);
 }
 
 /**

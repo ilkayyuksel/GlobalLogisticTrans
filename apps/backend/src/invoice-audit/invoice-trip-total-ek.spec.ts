@@ -411,7 +411,13 @@ describe("a normal Trip without Tarief and Fuel: its EK compared with Trano's to
     });
   });
 
-  it("an EK line standing in as its transport's line keeps the EK rules it had", async () => {
+  /*
+   * Until December 2026 such a line kept the EK rules it had and was compared
+   * component by component — Toll, Tunnel and Others were written into its
+   * empty cells. Its EK is now the transport's total like any normal line's, and
+   * its EC number decides nothing (owner, `DUBANR2821862`).
+   */
+  it("an EK line standing in as its transport's line: its EK is the transport's total", async () => {
     world.trips.push(aTrip("other", "ANRDUB2810009", "EUCU1000009", TUESDAY));
     world.trips.push(aTrip("t1", "ANRDUB2810001", "EUCU1000001", TUESDAY));
     world.confirmations.push({ tripId: "t1", ccNumber: "4220981", amount: new Prisma.Decimal(110) });
@@ -423,8 +429,11 @@ describe("a normal Trip without Tarief and Fuel: its EK compared with Trano's to
     ]);
 
     expect(checked.result.rows[1]).toMatchObject({ status: "MATCHED", trip: { id: "t1" }, marks: ["PRICES_MISSING"] });
-    // Compared as an EK, not as the transport's total of 340.
-    expect(ekComparison(checked, 1)).toMatchObject({ tranoValue: "110.00" });
-    expect(checked.cell(3, COLUMN.ek).value).toBe(110);
+    // 200 + 30 + EK 110 = 340; the confirmation is in the EK once, not added again.
+    expect(ekComparison(checked, 1)).toMatchObject({ outcome: "RAISE", tranoValue: "340.00" });
+    expect(checked.cell(3, COLUMN.ek).value).toBe(340);
+    expect([COLUMN.tarief, COLUMN.fuel, COLUMN.tolB, COLUMN.tunnel, COLUMN.others].map((column) => checked.cell(3, column).value)).toEqual([
+      null, null, null, null, null,
+    ]);
   });
 });

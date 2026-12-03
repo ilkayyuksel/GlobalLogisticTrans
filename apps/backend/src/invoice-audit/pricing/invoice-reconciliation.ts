@@ -25,6 +25,7 @@ import {
 import { toShownOnly } from "./comparison-only";
 import { othersInRow, statesAny, sumOf } from "./line-amounts";
 import { ComponentDecision, decideComponent } from "./raise-only-policy";
+import { EK_ONLY, TRIP_TOTAL_IN_EK, isTripTotal, tripTotalBreakdownOf } from "./trip-total";
 
 /*
  * The outcome types live in `invoice-pricing-outcome.ts`; they are re-exported
@@ -35,6 +36,7 @@ export * from "./invoice-pricing-outcome";
 /** The EK's own label: a cost beside the transport, not one of its prices. */
 const COST_COMPONENT_LABEL = INVOICE_COMPONENTS.find((component) => component.correctionColumn === "ek")!.label;
 export { reconcileCostLine } from "./cost-line-reconciliation";
+export { tripTotalOf } from "./trip-total";
 
 /** What the sheet and the stored price decide about this line. */
 export interface LineContext {
@@ -124,9 +126,12 @@ export function reconcileLine(
    * longer a reason to leave the whole line unread.
    */
   if (context.comparisonOnly !== true && context.ekIsTripTotalWhenPricesMissing === true) {
-    return compareLine(rows, pricing, context, [TRIP_TOTAL_IN_EK]).map((outcome) => ({
+    const breakdown = tripTotalBreakdownOf(rows, pricing);
+
+    return compareLine(rows, pricing, context, [TRIP_TOTAL_IN_EK]).map((outcome, index) => ({
       ...withMark(outcome, InvoiceLineMark.PRICES_MISSING),
       onlyWritableColumns: EK_ONLY,
+      ...(index === 0 ? { tripTotal: breakdown } : {}),
     }));
   }
 
@@ -157,48 +162,6 @@ function withPriceDashesAsEmpty(row: InvoiceSheetRow): InvoiceSheetRow {
   }
 
   return { ...row, amounts };
-}
-
-/**
- * The components a transport's total is made of, each counted once — never the
- * Backload (owner, 30 November 2026: Tarief + Fuel + Toll + Tunnel + Others + EK).
- */
-const TRIP_TOTAL_COLUMNS: readonly InvoiceColumn[] = ["tarief", "fuel", "tolB", "tunnel", "others", "ek"];
-
-/** The one cell a line whose EK is the transport's total may write. */
-const EK_ONLY: readonly InvoiceColumn[] = ["ek"];
-
-/**
- * ── A NORMAL TRIP WITHOUT TARIEF AND FUEL: ITS EK IS THE TOTAL ──────────────
- * On a line that is a Combination neither here nor in the Excel, and states no
- * Tarief and no Fuel, the customer's EK holds what the whole transport costs
- * (owner, November 2026). It is compared with the stored snapshot's total —
- * effective Tarief, stored Fuel, Toll, Tunnel, Others and EK, each rounded as
- * the check rounds it; the Backload is NOT part of it — and only ever raised:
- * the higher of the two stands. Nothing is priced again, and no other column
- * is compared or written, since each of those is already inside the total. The
- * final writer enforces that once more: such a line writes its EK and nothing
- * else (`onlyWritableColumns`, `plannedWrites`).
- *
- * The EK of the snapshot is the one the Trip's own line is owed: Cost
- * Confirmations charged on their own lines are already taken off it
- * (`trip-reconciliation.ts`), and a waiting time or confirmation is in it
- * exactly once (`effective-pricing.ts`). The label stays the EK's, so the
- * preview and the EK-only exception for unplaceable amounts treat it as the EK.
- */
-const TRIP_TOTAL_IN_EK: InvoiceComponent = {
-  label: COST_COMPONENT_LABEL,
-  columns: ["ek"],
-  correctionColumn: "ek",
-  expected: (pricing) => tripTotalOf(pricing),
-};
-
-/** The stored snapshot's total for the transport, every component once. */
-export function tripTotalOf(pricing: EffectivePricing): Prisma.Decimal {
-  return INVOICE_COMPONENTS.filter((component) => TRIP_TOTAL_COLUMNS.includes(component.correctionColumn)).reduce(
-    (total, component) => total.plus(round(component.expected(pricing))),
-    new Prisma.Decimal(0),
-  );
 }
 
 /** The outcome, marked yellow for one more reason. */
@@ -305,10 +268,13 @@ function reconcileComponent(
 ): InvoicePricingDifference | null {
   const expected = round(component.expected(pricing));
   const stated = sumOf(rows, component.columns);
-  const decision = decideComponent(stated, expected, {
-    removalAllowed: component.correctionColumn === "backload" && context.backloadRemovalAllowed,
-    replace: context.replacedColumns?.includes(component.correctionColumn) ?? false,
-  });
+  // An empty EK read as the transport's total is filled with it, even €0,00 (`trip-total.ts`).
+  const decision = isTripTotal(component) && stated === null
+    ? ComponentDecision.RAISE
+    : decideComponent(stated, expected, {
+        removalAllowed: component.correctionColumn === "backload" && context.backloadRemovalAllowed,
+        replace: context.replacedColumns?.includes(component.correctionColumn) ?? false,
+      });
 
   if (decision === ComponentDecision.UNCHANGED) {
     return null;

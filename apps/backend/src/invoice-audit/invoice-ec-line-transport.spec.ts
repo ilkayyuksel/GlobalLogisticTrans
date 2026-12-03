@@ -55,9 +55,9 @@ describe("an EC line without container: its transport by its own values, its con
     world.confirmations.push({ tripId, ccNumber: "4220981", amount: new Prisma.Decimal(110) });
 
   /*
-   * Its EK is compared as ever; the EC line states no Tarief and no Fuel, and
-   * they are no longer filled from Trano — the line is marked instead (owner,
-   * November 2026).
+   * The EC line states no Tarief and no Fuel: they are not filled from Trano
+   * and the line is marked (owner, November 2026). Its EK is the transport's
+   * total — 200 + 30 + 110 — and raised to it (owner, December 2026).
    */
   it("1. date and booking identify one Trip with no line of its own: the EC line is its line, compared, its prices not filled", async () => {
     confirm("y");
@@ -67,7 +67,7 @@ describe("an EC line without container: its transport by its own values, its con
     const row = result.rows[1];
 
     expect(row).toMatchObject({ status: "MATCHED", trip: { id: "y" }, matchProblem: null, transportPricesFilled: false, marks: ["PRICES_MISSING"] });
-    expect([cell(3, COLUMN.tarief).value, cell(3, COLUMN.fuel).value, cell(3, COLUMN.ek).value]).toEqual([null, null, 110]);
+    expect([cell(3, COLUMN.tarief).value, cell(3, COLUMN.fuel).value, cell(3, COLUMN.ek).value]).toEqual([null, null, 340]);
     expect(result.markedRowNumbers).toContain(3);
     expect(result.missingTrips).toEqual([]);
   });

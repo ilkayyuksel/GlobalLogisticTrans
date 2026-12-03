@@ -122,6 +122,12 @@ const nl = {
   "invoiceAudit.pricing.filledFromTrano":
     "Excel bevat geen transportprijzen; lege cellen tellen als € 0,00 en de Trano-prijzen worden ingevuld.",
   "invoiceAudit.pricing.compare.writtenHint": "Deze waarde wordt in rood naar het Excel-bestand geschreven.",
+  "invoiceAudit.pricing.tripTotal.explanation":
+    "Alleen het Trano-totaal wordt met de EK in Excel vergeleken. De componenten worden enkel opgeteld en nooit afzonderlijk aangepast.",
+  "invoiceAudit.pricing.tripTotal.notAdjusted": "niet aangepast",
+  "invoiceAudit.pricing.tripTotal.notInTotal": "niet in totaal",
+  "invoiceAudit.pricing.tripTotal.total": "Totaal Trano",
+  "invoiceAudit.pricing.tripTotal.ek": "EK (Excel ↔ totaal)",
   "invoiceAudit.pricing.tripRoute": "Rit",
   "invoiceAudit.pricing.pricedRoute": "Geprijsd op",
   "invoiceAudit.reliability.NO_SNAPSHOT": "Rit is nooit geprijsd",
@@ -1462,6 +1468,12 @@ const tr: Translations = {
   "invoiceAudit.pricing.filledFromTrano":
     "Excel'de taşıma fiyatı yok; boş hücreler € 0,00 sayılır ve Trano fiyatları doldurulur.",
   "invoiceAudit.pricing.compare.writtenHint": "Bu değer Excel dosyasına kırmızı olarak yazılır.",
+  "invoiceAudit.pricing.tripTotal.explanation":
+    "Yalnızca Trano toplamı Excel'deki EK ile karşılaştırılır. Bileşenler yalnızca toplanır ve hiçbir zaman ayrı ayrı değiştirilmez.",
+  "invoiceAudit.pricing.tripTotal.notAdjusted": "değiştirilmedi",
+  "invoiceAudit.pricing.tripTotal.notInTotal": "toplamda değil",
+  "invoiceAudit.pricing.tripTotal.total": "Trano toplamı",
+  "invoiceAudit.pricing.tripTotal.ek": "EK (Excel ↔ toplam)",
   "invoiceAudit.pricing.tripRoute": "Sefer",
   "invoiceAudit.pricing.pricedRoute": "Fiyatlandırılan rota",
   "invoiceAudit.reliability.NO_SNAPSHOT": "Sefer hiç fiyatlandırılmadı",

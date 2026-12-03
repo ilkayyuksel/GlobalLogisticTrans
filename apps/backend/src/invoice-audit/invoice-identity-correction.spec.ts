@@ -668,17 +668,18 @@ describe("an invoice line with one misprinted value", () => {
      * R107 states the day, the booking AND the container of a transport that
      * has no other line: it is that transport's line. Matched on the three
      * values; it states no Tarief and no Fuel, so neither is filled from Trano
-     * and the line is marked (owner, November 2026); its EC number is a Remarks
-     * part whose confirmation is checked apart.
+     * and the line is marked (owner, November 2026); its EK is the transport's
+     * total, 200 + 30 + 386,16, and raised to it (owner, December 2026); its EC
+     * number is a Remarks part whose confirmation is checked apart.
      */
-    it("R107 itself is the transport's line: no price filled, marked, the EK counted once", async () => {
+    it("R107 itself is the transport's line: no price filled, marked, the EK raised to the total", async () => {
       confirmations.push({ tripId: "gent", ccNumber: "4224479", amount: new Prisma.Decimal("386.16") });
       ekOf.set("gent", "386.16");
 
       const { rows, result, cell } = await check([anotherTransport(), R107()]);
 
-      expect(rows[1]).toMatchObject({ status: "MATCHED", trip: { id: "gent" }, matchProblem: null, pricingStatus: "MATCHED_NO_CHANGES", marks: ["PRICES_MISSING"] });
-      expect([cell(3, COLUMN.tarief).value, cell(3, COLUMN.fuel).value, cell(3, EK).value]).toEqual([null, null, 386.16]);
+      expect(rows[1]).toMatchObject({ status: "MATCHED", trip: { id: "gent" }, matchProblem: null, pricingStatus: "PRICING_CORRECTED", marks: ["PRICES_MISSING"] });
+      expect([cell(3, COLUMN.tarief).value, cell(3, COLUMN.fuel).value, cell(3, EK).value]).toEqual([null, null, 616.16]);
       expect(cell(3, 21).value).toBe("EC 4224479");
       expect(result.missingTrips).toEqual([]);
       expect(result.payments.filter((payment) => payment.tripId === "gent")).toEqual([
@@ -735,15 +736,15 @@ describe("an invoice line with one misprinted value", () => {
       ]);
     });
 
-    it("B, an EC line without container, confirmation known: it is the transport's line, its EK counted once, no price filled", async () => {
+    it("B, an EC line without container, confirmation known: it is the transport's line, its EK raised to the total, no price filled", async () => {
       confirmations.push({ tripId: "gent", ccNumber: "4224479", amount: new Prisma.Decimal("386.16") });
       ekOf.set("gent", "386.16");
 
       const { rows, result, cell } = await check([anotherTransport(), ecWithoutContainer()]);
 
       expect(rows[1]).toMatchObject({ status: "MATCHED", trip: { id: "gent" }, matchProblem: null, marks: ["PRICES_MISSING"] });
-      expect([cell(3, COLUMN.tarief).value, cell(3, EK).value]).toEqual([null, 386.16]);
-      expect(rows[1].comparisons.find((comparison) => comparison.component === "EK")).toMatchObject({ outcome: "UNCHANGED" });
+      expect([cell(3, COLUMN.tarief).value, cell(3, EK).value]).toEqual([null, 616.16]);
+      expect(rows[1].comparisons.find((comparison) => comparison.component === "EK")).toMatchObject({ outcome: "RAISE", tranoValue: "616.16" });
       expect(result.missingTrips).toEqual([]);
       expect(result.payments.filter((payment) => payment.tripId === "gent")).toEqual([
         expect.objectContaining({ payable: false, rowNumbers: [3] }),

@@ -2,6 +2,7 @@
 
 import { InvoicePriceComparisonTable } from "@/components/invoice-audit/invoice-price-comparison";
 import { InvoicePriceReliabilityNote } from "@/components/invoice-audit/invoice-price-reliability";
+import { InvoiceTripTotalTable } from "@/components/invoice-audit/invoice-trip-total";
 import type {
   InvoiceAuditRow,
   InvoicePricingDifference,
@@ -96,7 +97,13 @@ export function InvoicePricingCell({ row }: { row: InvoiceAuditRow }) {
         <p className="text-xs text-secondary">{t("invoiceAudit.pricing.filledFromTrano")}</p>
       ) : null}
 
-      {(row.comparisons ?? []).length > 0 ? (
+      {/* A line whose EK is the transport's total: only that EK is compared and written. */}
+      {row.tripTotal ? (
+        <InvoiceTripTotalTable
+          tripTotal={row.tripTotal}
+          ekComparison={row.comparisons.find((comparison) => comparison.component === "EK")}
+        />
+      ) : (row.comparisons ?? []).length > 0 ? (
         <InvoicePriceComparisonTable comparisons={row.comparisons} />
       ) : row.differences.length > 0 ? (
         <ul className="space-y-0.5">

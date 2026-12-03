@@ -47,7 +47,7 @@ export function InvoicePriceComparisonTable({ comparisons }: { comparisons: read
             </td>
             <td className="pr-3 text-right text-secondary">{toMoney(comparison.tranoValue)}</td>
             <td className="whitespace-nowrap">
-              <Outcome comparison={comparison} />
+              <ComparisonOutcomeLabel comparison={comparison} />
             </td>
           </tr>
         ))}
@@ -56,7 +56,8 @@ export function InvoicePriceComparisonTable({ comparisons }: { comparisons: read
   );
 }
 
-function Outcome({ comparison }: { comparison: InvoicePriceComparison }) {
+/** What became of one component, in the words and colours the comparison uses. */
+export function ComparisonOutcomeLabel({ comparison }: { comparison: InvoicePriceComparison }) {
   const t = useTranslation();
 
   switch (comparison.outcome) {
@@ -102,6 +103,6 @@ function Outcome({ comparison }: { comparison: InvoicePriceComparison }) {
 }
 
 /** The backend's money string as the invoice check shows money; nothing is parsed or rounded. */
-function toMoney(amount: string | null): string {
+export function toMoney(amount: string | null): string {
   return amount === null ? "—" : `€${amount}`;
 }

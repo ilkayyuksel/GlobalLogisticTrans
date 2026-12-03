@@ -24,6 +24,7 @@ import {
   fillsTransportPrices,
   toPriceComparisons,
 } from "./invoice-price-comparison.dto";
+import { InvoiceTripTotalDto, toTripTotalDto } from "./invoice-trip-total.dto";
 
 /** What this system holds for the Trip an invoice line was matched to. */
 export class InvoiceAuditTripDto {
@@ -132,6 +133,14 @@ export class InvoiceAuditRowDto {
   comparisons!: InvoicePriceComparisonDto[];
 
   @ApiProperty({
+    type: InvoiceTripTotalDto,
+    nullable: true,
+    description:
+      "Only for a normal Trip's line stating no Tarief and no Fuel: the components Trano's total is added from, shown for information. Only the EK is compared with that total and written. Null otherwise.",
+  })
+  tripTotal!: InvoiceTripTotalDto | null;
+
+  @ApiProperty({
     description:
       "The line states no transport price, so Trano's — from its stored price, when relied on — are filled in rather than compared.",
   })
@@ -229,6 +238,7 @@ export function toInvoiceAuditRowDto(
     pricingStatus: pricing?.status ?? InvoicePricingStatus.NOT_COMPARED,
     differences: (pricing?.differences ?? []).map(toDifferenceDto),
     comparisons,
+    tripTotal: toTripTotalDto(pricing),
     // A line stating no Tarief and no Fuel is not filled from Trano any more.
     transportPricesFilled:
       fillsTransportPrices(comparisons) && !(pricing?.marks ?? []).includes(InvoiceLineMark.PRICES_MISSING),

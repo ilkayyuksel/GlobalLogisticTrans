@@ -11,7 +11,14 @@ import { CORRECTED_TEXT_ARGB } from "./workbook/cell-marking";
  * ALONE (owner, October 2026); the EK is left as the customer wrote it, said,
  * and the transport is not settled. The lines state no Tarief and no Fuel, so
  * neither is filled from Trano and the lines are marked (owner, November 2026).
+ *
+ * Their EK is the transport's TOTAL (owner, December 2026, `trip-total.ts`):
+ * Tarief 200 + Fuel 30 + EK. Where the total is meant to equal or undercut the
+ * 180, the snapshot below holds no Tarief and no Fuel.
  */
+
+/** A snapshot whose total is its EK alone. */
+const ONLY_EK = { tarief: "0", brandstof: "0" } as const;
 
 const TUESDAY = "2026-10-06";
 const COLUMN = { tarief: 12, fuel: 13, ek: 20, remarks: 21 } as const;
@@ -114,8 +121,9 @@ describe("an EK difference no EC line can carry holds back the EK alone", () => 
     });
   });
 
-  it("2. Trano's EK equal to the 180: compared, unchanged; no price filled, so marked and not settled", async () => {
+  it("2. Trano's total equal to the 180: compared, unchanged; no price filled, so marked and not settled", async () => {
     world.ekOf.set("bousbecque", "180");
+    world.amountsOf.set("bousbecque", ONLY_EK);
 
     const { result, cell } = await world.check(LINES);
 
@@ -127,8 +135,9 @@ describe("an EK difference no EC line can carry holds back the EK alone", () => 
     ]);
   });
 
-  it("3. Trano's EK lower than the 180: never lowered, no price filled, the line marked", async () => {
+  it("3. Trano's total lower than the 180: never lowered, no price filled, the line marked", async () => {
     world.ekOf.set("bousbecque", "150");
+    world.amountsOf.set("bousbecque", ONLY_EK);
 
     const { result, cell } = await world.check(LINES);
 

@@ -4,6 +4,7 @@ import type { InvoiceColumn } from "../workbook/invoice-columns";
 import type { InvoiceSheetRow } from "../workbook/invoice-sheet";
 import { INVOICE_COMPONENTS, type InvoiceComponent } from "./invoice-column-map";
 import type { PriceReliability } from "./price-reliability";
+import type { TripTotalBreakdown } from "./trip-total";
 
 /** What the pricing check concluded about one invoice line. */
 export const InvoicePricingStatus = {
@@ -145,6 +146,11 @@ export interface InvoiceRowPricing {
    * Internal: not part of the API.
    */
   readonly onlyWritableColumns?: readonly InvoiceColumn[];
+  /**
+   * On the first row of a line whose EK is the transport's total: what that
+   * total was added up from, for the preview only. Never written.
+   */
+  readonly tripTotal?: TripTotalBreakdown;
 }
 
 /** The reasons a compared line is still marked yellow (owner, November 2026). */
