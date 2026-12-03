@@ -18,6 +18,11 @@ async function main(): Promise<void> {
       // The status and a sentence, never a credential, a QR or a phone number.
       log(`connection ${status}${detail ? ` — ${detail}` : ""}`);
     },
+    onVersion: (version) => {
+      // Which WhatsApp Web version the sockets present — the first thing to
+      // check when WhatsApp refuses every connection with 405.
+      log(`WhatsApp Web version ${version ?? "built into Baileys"}`);
+    },
   });
 
   const server = createWhatsAppServer(connection, config.serviceToken);

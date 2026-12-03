@@ -1190,3 +1190,126 @@ async function waitUntil(
 
   throw new Error(`timed out waiting for ${description}`);
 }
+
+/*
+ * ── THE WHATSAPP WEB VERSION (December 2026) ────────────────────────────────
+ * WhatsApp refuses a retired client version with 405 — every socket, a stored
+ * session and a fresh pairing alike, so no QR can ever appear. Each socket now
+ * presents the version WhatsApp currently serves, read at start and again
+ * after a 405.
+ */
+describe("the WhatsApp Web version every socket presents", () => {
+  let directory: string;
+  let connection: WhatsAppConnection;
+
+  afterEach(async () => {
+    await connection.close();
+  });
+
+  async function startWith(resolveVersion: jest.Mock) {
+    directory = await sessionDirectory();
+
+    const socketFactory = createFakeSocketFactory();
+    const scheduler = createFakeScheduler();
+    const auth = createFileAuthState(directory);
+    const versions: (string | null)[] = [];
+
+    connection = await createBaileysConnection(
+      directory,
+      { onVersion: (version) => versions.push(version) },
+      {
+        createSocket: socketFactory.factory as never,
+        loadAuthState: auth.loadAuthState as never,
+        schedule: scheduler.schedule,
+        cancel: scheduler.cancel,
+        resolveVersion,
+      },
+    );
+
+    const presented = () =>
+      socketFactory.factory.mock.calls.map((call) => (call as unknown as [{ version?: number[] }])[0].version ?? null);
+
+    return { sockets: socketFactory.sockets, scheduler, presented, versions };
+  }
+
+  it("presents the current version on the first socket, read once before it opens", async () => {
+    const resolveVersion = jest.fn().mockResolvedValue([2, 3000, 1099999999]);
+    const { presented, versions } = await startWith(resolveVersion);
+
+    expect(presented()).toEqual([[2, 3000, 1099999999]]);
+    expect(resolveVersion).toHaveBeenCalledTimes(1);
+    expect(versions).toEqual(["2.3000.1099999999"]);
+  });
+
+  it("the screenshot's case: a 405 on the pairing socket reads the version again, and the next socket presents it — then the QR comes", async () => {
+    const resolveVersion = jest
+      .fn()
+      .mockResolvedValueOnce([2, 3000, 1000000001])
+      .mockResolvedValueOnce([2, 3000, 1000000002]);
+    const { sockets, scheduler, presented } = await startWith(resolveVersion);
+
+    // A first pairing: no session, the socket is refused for its version.
+    sockets[0].emitConnectionUpdate({
+      connection: "close",
+      lastDisconnect: { error: { output: { statusCode: 405 } } },
+    });
+    await waitUntil(() => resolveVersion.mock.calls.length === 2, "the version to be read again");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    scheduler.runLatest();
+
+    expect(presented()).toEqual([
+      [2, 3000, 1000000001],
+      [2, 3000, 1000000002],
+    ]);
+
+    sockets[1].emitConnectionUpdate({ qr: "qr-at-last" });
+
+    expect(connection.status()).toBe(WhatsAppStatus.PAIRING_REQUIRED);
+    expect(connection.pendingQrCode()).toBe("qr-at-last");
+  });
+
+  it("does not read the version again for an ordinary drop", async () => {
+    const resolveVersion = jest.fn().mockResolvedValue([2, 3000, 1000000001]);
+    const { sockets, scheduler } = await startWith(resolveVersion);
+
+    sockets[0].emitConnectionUpdate({ connection: "open" });
+    sockets[0].emitConnectionUpdate({
+      connection: "close",
+      lastDisconnect: { error: { output: { statusCode: DisconnectCode.CONNECTION_CLOSED } } },
+    });
+    scheduler.runLatest();
+
+    expect(resolveVersion).toHaveBeenCalledTimes(1);
+  });
+
+  it("a version that cannot be read: no crash, the socket opens with Baileys' own", async () => {
+    const resolveVersion = jest.fn().mockRejectedValue(new Error("web.whatsapp.com unreachable"));
+    const { presented, versions } = await startWith(resolveVersion);
+
+    expect(presented()).toEqual([null]);
+    expect(versions).toEqual([]);
+    expect(connection.status()).toBe(WhatsAppStatus.CONNECTING);
+  });
+
+  it("keeps the last known version when a later read fails", async () => {
+    const resolveVersion = jest
+      .fn()
+      .mockResolvedValueOnce([2, 3000, 1000000001])
+      .mockRejectedValueOnce(new Error("unreachable"));
+    const { sockets, scheduler, presented } = await startWith(resolveVersion);
+
+    sockets[0].emitConnectionUpdate({
+      connection: "close",
+      lastDisconnect: { error: { output: { statusCode: 405 } } },
+    });
+    await waitUntil(() => resolveVersion.mock.calls.length === 2, "the version to be read again");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    scheduler.runLatest();
+
+    expect(presented()).toEqual([
+      [2, 3000, 1000000001],
+      [2, 3000, 1000000001],
+    ]);
+  });
+});

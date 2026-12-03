@@ -69,7 +69,25 @@ const SILENT_LOGGER = pino({ level: "silent" });
 type Baileys = {
   default: typeof makeWASocket;
   useMultiFileAuthState: typeof useMultiFileAuthState;
+  fetchLatestWaWebVersion: () => Promise<{ version: WaWebVersion; isLatest: boolean }>;
 };
+
+/** A WhatsApp Web client version, as Baileys presents it: `[2, 3000, revision]`. */
+export type WaWebVersion = [number, number, number];
+
+/**
+ * The close code WhatsApp gives a client whose WhatsApp Web version it no
+ * longer accepts ("Connection Failure"). Not one of Baileys' named reasons.
+ *
+ * ── WHY IT MATTERS ──────────────────────────────────────────────────────────
+ * Baileys sends the version built into the release it ships with. Once
+ * WhatsApp retires that version, EVERY socket is refused with 405 — a stored
+ * session and a fresh pairing alike — so no QR can ever be offered, and the
+ * service looked like it had a broken session (December 2026: "the pairing
+ * connection dropped (405)"). The remedy is the current version, which is
+ * read again after every 405.
+ */
+const VERSION_REJECTED = 405;
 
 let loadedBaileys: Baileys | null = null;
 
@@ -82,6 +100,8 @@ async function resolveBaileys(): Promise<Baileys> {
 export interface ConnectionEvents {
   /** Called on every transition, for logging. Never receives credentials. */
   onStatusChange?: (status: WhatsAppStatus, detail: string | null) => void;
+  /** The WhatsApp Web version sockets will present; null for Baileys' built-in one. */
+  onVersion?: (version: string | null) => void;
 }
 
 /** Seams for the tests, which drive the lifecycle without a real socket. */
@@ -93,6 +113,11 @@ export interface ConnectionDependencies {
   /** Schedules the reconnect. Defaults to `setTimeout`. */
   readonly schedule?: (run: () => void, delayMs: number) => NodeJS.Timeout;
   readonly cancel?: (timer: NodeJS.Timeout) => void;
+  /**
+   * The current WhatsApp Web version, or null to let Baileys use its own.
+   * Defaults to Baileys' `fetchLatestWaWebVersion`; the tests supply their own.
+   */
+  readonly resolveVersion?: () => Promise<WaWebVersion | null>;
 }
 
 /**
@@ -120,10 +145,44 @@ export async function createBaileysConnection(
     dependencies.loadAuthState ?? baileys!.useMultiFileAuthState;
   const schedule = dependencies.schedule ?? setTimeout;
   const cancel = dependencies.cancel ?? clearTimeout;
+  // Without the library (a test's own sockets) nothing is fetched: null keeps
+  // the socket's own default.
+  const resolveVersion =
+    dependencies.resolveVersion ??
+    (baileys ? () => latestWaWebVersion(baileys) : () => Promise.resolve(null));
 
   await mkdir(sessionDirectory, { recursive: true });
 
   let auth = await loadAuthState(sessionDirectory);
+
+  /**
+   * The WhatsApp Web version every socket presents; null means Baileys' own.
+   * Read once before the first socket, and again after a 405 — never per
+   * status read, and never in a way that opens a socket itself.
+   */
+  let waVersion: WaWebVersion | null = await readVersion();
+  let versionRefresh: Promise<void> | null = null;
+
+  async function readVersion(): Promise<WaWebVersion | null> {
+    try {
+      const version = await resolveVersion();
+
+      events.onVersion?.(version ? version.join(".") : null);
+
+      return version;
+    } catch {
+      // Unreachable or unreadable: Baileys' built-in version is still tried.
+      return null;
+    }
+  }
+
+  /** One refresh at a time; the next socket opens with whatever it found. */
+  function refreshVersion(): void {
+    versionRefresh ??= readVersion().then((version) => {
+      waVersion = version ?? waVersion;
+      versionRefresh = null;
+    });
+  }
   let credentials = createCredentialWriter(() => auth.saveCreds(), {
     onError: (errorName) =>
       report(WhatsAppStatus.ERROR, `the session could not be saved (${errorName})`),
@@ -215,6 +274,8 @@ export async function createBaileysConnection(
     socket = createSocket({
       auth: auth.state,
       logger: SILENT_LOGGER,
+      // The version WhatsApp currently accepts — see VERSION_REJECTED.
+      ...(waVersion ? { version: waVersion } : {}),
       // The pairing flow is an authenticated HTTP endpoint, never a line in a
       // container log that anyone with daemon access can read.
       printQRInTerminal: false,
@@ -303,6 +364,11 @@ export async function createBaileysConnection(
 
     if (shuttingDown) {
       return;
+    }
+
+    // Refused for its version: the next socket asks with the current one.
+    if (statusCode === VERSION_REJECTED) {
+      refreshVersion();
     }
 
     switch (decideAfterClose(statusCode, { qrOffered })) {
@@ -622,6 +688,17 @@ function describeFailure(error: unknown): string {
   const code = (error as NodeJS.ErrnoException).code;
 
   return code ? `${error.name}: ${code}` : error.name;
+}
+
+/**
+ * The WhatsApp Web version WhatsApp currently serves, through Baileys' own
+ * helper — which falls back to the built-in version when the page cannot be
+ * read. Only the version leaves this function.
+ */
+async function latestWaWebVersion(baileys: Baileys): Promise<WaWebVersion | null> {
+  const { version } = await baileys.fetchLatestWaWebVersion();
+
+  return version;
 }
 
 /** The disconnect code Baileys wraps in a Boom error, when there is one. */
