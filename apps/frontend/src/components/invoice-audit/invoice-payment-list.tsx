@@ -8,6 +8,7 @@ import type {
   InvoicePaymentCategory,
   InvoiceTripPayment,
 } from "@/lib/api/invoice-audit";
+import { formatDashedCalendarDate } from "@/lib/calendar/calendar-dates";
 import { useTranslation } from "@/lib/i18n/language-provider";
 import type { TranslationKey } from "@/lib/i18n/translations";
 
@@ -146,7 +147,7 @@ function TripLabel({ payment }: { payment: InvoiceTripPayment }) {
         {payment.bookingNumber ?? payment.tripId}
       </Link>
       <span className="text-secondary">{payment.containerNumber}</span>
-      <span className="tabular-nums text-secondary">{payment.planningDate}</span>
+      <span className="tabular-nums text-secondary">{formatDashedCalendarDate(payment.planningDate)}</span>
       <span className="tabular-nums text-muted">
         {t("invoiceAudit.column.row")} {payment.rowNumbers.join(", ")}
       </span>

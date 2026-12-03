@@ -10,7 +10,7 @@ const STATUS_WORDS: Record<TripStatus, string> = {
   [TripStatus.DELETED]: "verwijderd",
 };
 
-/** `ANRDUB2813025 · EUCU4590355 · 07/10/2026 · afgewerkt` — enough to find it in Ritten. */
+/** `ANRDUB2813025 · EUCU4590355 · 07-10-2026 · afgewerkt` — enough to find it in Ritten. */
 export function describeTrip(trip: Trip): string {
   return [
     trip.bookingNumber ?? "(geen boekingsnummer)",
@@ -20,9 +20,13 @@ export function describeTrip(trip: Trip): string {
   ].join(" · ");
 }
 
-/** `2026-10-07` as a Dutch reader writes it: `07/10/2026`. */
+/**
+ * `2026-10-07` as the Excel factuurcontrole shows every date: `07-10-2026`
+ * (owner, December 2026). Display text only — these messages reach the page,
+ * never the workbook, whose cells keep their real Excel dates.
+ */
 export function toDutchDate(isoDate: string): string {
   const [year, month, day] = isoDate.split("-");
 
-  return `${day}/${month}/${year}`;
+  return `${day}-${month}-${year}`;
 }

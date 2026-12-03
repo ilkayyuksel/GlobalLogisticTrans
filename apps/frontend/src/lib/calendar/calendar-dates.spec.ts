@@ -2,6 +2,7 @@ import {
   DAYS_PER_WEEK,
   endOfWeek,
   formatCalendarDate,
+  formatDashedCalendarDate,
   isCurrentWeek,
   startOfWeek,
   toWeekLabel,
@@ -36,6 +37,49 @@ describe("formatCalendarDate", () => {
     "passes %p through unchanged rather than guessing",
     (value) => {
       expect(formatCalendarDate(value)).toBe(value);
+    },
+  );
+});
+
+/** The Excel factuurcontrole's notation: DD-MM-YYYY, for every date on that page. */
+describe("formatDashedCalendarDate", () => {
+  it.each([
+    ["2026-11-09", "09-11-2026"],
+    ["2026-11-13", "13-11-2026"],
+    ["2026-12-03", "03-12-2026"],
+  ])("writes %s as %s", (isoDate, expected) => {
+    expect(formatDashedCalendarDate(isoDate)).toBe(expected);
+  });
+
+  it.each([null, undefined, ""])("shows nothing for an empty date (%p)", (value) => {
+    expect(formatDashedCalendarDate(value)).toBe("");
+  });
+
+  // Better to show the raw value than to invent "NaN-NaN-NaN" from it.
+  it.each(["not a date", "2026-08", "2026-08-14T09:00:00.000Z"])(
+    "passes %p through unchanged rather than guessing",
+    (value) => {
+      expect(formatDashedCalendarDate(value)).toBe(value);
+    },
+  );
+
+  /*
+   * A date-only value must never pass through a Date: west of UTC midnight
+   * would turn 13 November into the 12th, east of it near midnight the 14th.
+   */
+  it.each(["America/Los_Angeles", "Pacific/Kiritimati", "Europe/Brussels", "UTC"])(
+    "keeps the same day in %s",
+    (timeZone) => {
+      const original = process.env.TZ;
+      process.env.TZ = timeZone;
+
+      try {
+        expect(formatDashedCalendarDate("2026-11-13")).toBe("13-11-2026");
+        expect(formatDashedCalendarDate("2026-01-01")).toBe("01-01-2026");
+        expect(formatDashedCalendarDate("2026-12-31")).toBe("31-12-2026");
+      } finally {
+        process.env.TZ = original;
+      }
     },
   );
 });

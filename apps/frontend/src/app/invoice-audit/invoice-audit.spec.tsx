@@ -473,7 +473,7 @@ describe("Excel factuurcontrole", () => {
 
       await check();
 
-      expect(within(rowFor("DUBANR2718284")).getByText(/Datum gecorrigeerd → 2026-03-24/)).toBeInTheDocument();
+      expect(within(rowFor("DUBANR2718284")).getByText(/Datum gecorrigeerd → 24-03-2026/)).toBeInTheDocument();
       expect(screen.queryByRole("columnheader", { name: "Aanbevolen actie" })).not.toBeInTheDocument();
     });
 
@@ -696,7 +696,7 @@ describe("Excel factuurcontrole", () => {
       );
 
       expect(
-        await screen.findByText("23 maart 2026 - 27 maart 2026"),
+        await screen.findByText("23-03-2026 - 27-03-2026"),
       ).toBeInTheDocument();
 
       const summary = screen
@@ -1201,7 +1201,7 @@ describe("Excel factuurcontrole", () => {
 
       expect(entry).toHaveTextContent("Rij 108");
       expect(entry).toHaveTextContent("EUCU2451828");
-      expect(entry).toHaveTextContent("2026-03-23");
+      expect(entry).toHaveTextContent("23-03-2026");
       expect(entry).toHaveTextContent("Quay 869 -> MELSELE");
       expect(entry).toHaveTextContent("€681.08");
       expect(entry).toHaveTextContent("toegevoegd aan factuur");
@@ -1919,6 +1919,150 @@ describe("Excel factuurcontrole", () => {
 
       expect(screen.queryByText("DUBANR2718284")).not.toBeInTheDocument();
       expect(screen.getByText("Nog geen controle")).toBeInTheDocument();
+    });
+  });
+
+  /**
+   * ── EVERY DATE AS DD-MM-YYYY, EVERY VALUE STILL ISO ──────────────────────
+   * The owner reads dates on this page as 13-11-2026 (December 2026). That is
+   * presentation only: the answer keeps its ISO values, nothing the page sends
+   * carries a date, and the backend's own messages are shown as written.
+   */
+  describe("dates", () => {
+    const ISO_DATE = /\b\d{4}-\d{2}-\d{2}\b/;
+    const TRIP_ONE = "3f1b0d2e-0000-4000-8000-000000000001";
+
+    function everyDateKind() {
+      const base = result();
+
+      return result({
+        period: { from: "2026-11-09", to: "2026-11-13" },
+        rows: [
+          {
+            ...base.rows[0],
+            planningDate: "2026-11-13",
+            dateCorrection: { invoicePlanningDate: "2026-11-12", tripPlanningDate: "2026-11-13" },
+          },
+          {
+            ...base.rows[3],
+            planningDate: "2026-11-10",
+            // The backend's own words, already in the page's notation.
+            matchProblem:
+              "2 ritten passen bij deze regel en er is niet gekozen: ANRCRK2643680 · EUCU2451936 · 10-11-2026 · afgewerkt; ANRCRK2643680 · EUCU2451936 · 10-11-2026 · afgewerkt.",
+          },
+        ],
+        missingTrips: [{ ...base.missingTrips[0], planningDate: "2026-11-11" }],
+        blockedMissingTrips: [
+          {
+            tripId: "9c0f0d2e-0000-4000-8000-000000000010",
+            planningDate: "2026-11-09",
+            bookingNumber: "ANRDUB2810849",
+            containerNumber: "EUCU4541197",
+            blockingRowNumbers: [3],
+          },
+        ],
+        payments: [{ ...base.payments[0], planningDate: "2026-12-03" }],
+      });
+    }
+
+    /** Checks, then produces the file so the payment list is on screen too. */
+    async function everythingOnScreen(answer: unknown): Promise<void> {
+      requestMock.mockResolvedValue(answer);
+      await check();
+      await userEvent.click(screen.getByRole("button", { name: "Verwerken en downloaden" }));
+      await screen.findByText("Excel verwerkt");
+    }
+
+    /**
+     * Every text node on its own: the page's textContent runs adjacent spans
+     * together ("EUCU45411972026-11-09"), which would hide a date from a
+     * word-bounded search.
+     */
+    function visibleTexts(): string[] {
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      const texts: string[] = [];
+
+      while (walker.nextNode()) {
+        texts.push(walker.currentNode.textContent ?? "");
+      }
+
+      return texts;
+    }
+
+    function hoverTexts(): string[] {
+      return Array.from(document.querySelectorAll("[title]")).map(
+        (element) => element.getAttribute("title") ?? "",
+      );
+    }
+
+    it("shows the period, the lines, missing, blocked and payable transports as DD-MM-YYYY", async () => {
+      await everythingOnScreen(everyDateKind());
+
+      expect(screen.getByText("09-11-2026 - 13-11-2026")).toBeInTheDocument();
+      expect(rowFor("DUBANR2718284")).toHaveTextContent("13-11-2026");
+      expect(rowFor("ANRCRK2643680")).toHaveTextContent("10-11-2026");
+      expect(screen.getByText("BELANR2720016").closest("li")).toHaveTextContent("11-11-2026");
+      expect(screen.getByRole("link", { name: "ANRDUB2810849" }).closest("li")).toHaveTextContent("09-11-2026");
+      expect(screen.getByText("03-12-2026")).toBeInTheDocument();
+    });
+
+    it("shows no YYYY-MM-DD anywhere — not in text, not in a hover text", async () => {
+      await everythingOnScreen(everyDateKind());
+
+      expect(visibleTexts().filter((text) => ISO_DATE.test(text))).toEqual([]);
+      expect(hoverTexts().filter((title) => ISO_DATE.test(title))).toEqual([]);
+    });
+
+    it("writes a corrected date and its hover text in the same notation", async () => {
+      requestMock.mockResolvedValue(everyDateKind());
+      await check();
+
+      const note = within(rowFor("DUBANR2718284")).getByText(/Datum gecorrigeerd → 13-11-2026/);
+
+      expect(note.closest("[title]")).toHaveAttribute("title", "Op de factuur: 12-11-2026 → 13-11-2026");
+    });
+
+    it("shows the ambiguous match's candidates with their dates as the backend wrote them", async () => {
+      requestMock.mockResolvedValue(everyDateKind());
+      await check();
+
+      const line = rowFor("ANRCRK2643680");
+
+      expect(line).toHaveTextContent("ANRCRK2643680 · EUCU2451936 · 10-11-2026 · afgewerkt");
+      expect(line.textContent).not.toMatch(ISO_DATE);
+    });
+
+    it("shows an empty or unreadable date without failing", async () => {
+      const base = everyDateKind();
+
+      await everythingOnScreen({
+        ...base,
+        period: null,
+        rows: [{ ...base.rows[0], planningDate: "", dateCorrection: null }, { ...base.rows[1], planningDate: "onbekend" }],
+        missingTrips: [{ ...base.missingTrips[0], planningDate: "" }],
+        payments: [{ ...base.payments[0], planningDate: null }],
+      });
+
+      expect(rowFor("ANRCRK2643680")).toHaveTextContent("onbekend");
+      expect(document.body.textContent).not.toMatch(/undefined|null|NaN/);
+    });
+
+    it("keeps the ISO values of the answer and sends no date of its own", async () => {
+      const answer = everyDateKind();
+      const untouched = JSON.parse(JSON.stringify(answer));
+
+      requestMock.mockImplementation((path: string) =>
+        Promise.resolve(path === CHECK_PATH ? answer : { paidTrips: 1, alreadyPaid: 0, paidTripIds: [TRIP_ONE] }),
+      );
+      await check();
+
+      expect(answer).toEqual(untouched);
+      expect(answer.rows[0].planningDate).toBe("2026-11-13");
+
+      const [, options] = requestMock.mock.calls[0];
+      const sent = [...((options as { body: FormData }).body.entries())].map(([name]) => name);
+
+      expect(sent).toEqual(["file"]);
     });
   });
 });

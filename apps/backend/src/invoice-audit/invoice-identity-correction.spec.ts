@@ -268,6 +268,25 @@ describe("an invoice line with one misprinted value", () => {
       expect(rows[0].matchProblem).toMatch(/^2 ritten passen bij deze regel en er is niet gekozen: .*EUCU4590355.*EUCU4590366/);
     });
 
+    /**
+     * The factuurcontrole shows every date as DD-MM-YYYY (owner, December
+     * 2026). That is the wording of a message only: the API's date fields stay
+     * ISO and the workbook's date cell stays a real Excel date.
+     */
+    it("names the candidates' dates as DD-MM-YYYY while every date value stays ISO", async () => {
+      database.push(aTrip("t1", "ANRDUB2813025", "EUCU4590355", TUESDAY));
+      database.push(aTrip("t2", "ANRDUB2813025", "EUCU4590366", TUESDAY));
+
+      const { rows, cell } = await check([line(TUESDAY, "ANRDUB2813025", "EUCU9999999")]);
+
+      expect(rows[0].matchProblem).toContain("ANRDUB2813025 · EUCU4590355 · 06-10-2026 · afgewerkt");
+      expect(rows[0].matchProblem).not.toMatch(/\d{4}-\d{2}-\d{2}|\d{2}\/\d{2}\/\d{4}/);
+      expect(rows[0].planningDate).toBe(TUESDAY);
+      expect(rows[0].candidates.map((trip) => trip.planningDate)).toEqual([TUESDAY, TUESDAY]);
+      expect(cell(2, COLUMN.date).value).toBeInstanceOf(Date);
+      expect(toIsoDate(cell(2, COLUMN.date).value as Date)).toBe(TUESDAY);
+    });
+
     it("the same booking and container on two other days: AMBIGUOUS, the date left alone", async () => {
       database.push(aTrip("t1", "ANRDUB2811064", "EUCU4590355", MONDAY));
       database.push(aTrip("t2", "ANRDUB2811064", "EUCU4590355", WEDNESDAY));

@@ -1,8 +1,8 @@
 "use client";
 
 import type { InvoiceAuditResult } from "@/lib/api/invoice-audit";
-import { useLanguage, useTranslation } from "@/lib/i18n/language-provider";
-import { dayInMonthLabel } from "@/lib/ritten/date-labels";
+import { formatDashedCalendarDate } from "@/lib/calendar/calendar-dates";
+import { useTranslation } from "@/lib/i18n/language-provider";
 
 /**
  * What the checked invoice came to.
@@ -19,7 +19,6 @@ export function InvoiceAuditSummary({
   result: InvoiceAuditResult;
 }) {
   const t = useTranslation();
-  const { language } = useLanguage();
 
   const counts: readonly { label: string; value: number; tone: string }[] = [
     {
@@ -84,7 +83,7 @@ export function InvoiceAuditSummary({
           </dt>
           <dd className="font-medium text-foreground">
             {result.period
-              ? `${dayInMonthLabel(result.period.from, language)} - ${dayInMonthLabel(result.period.to, language)}`
+              ? `${formatDashedCalendarDate(result.period.from)} - ${formatDashedCalendarDate(result.period.to)}`
               : "—"}
           </dd>
         </div>

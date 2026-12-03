@@ -11,27 +11,42 @@
 /**
  * A calendar date as this business writes it: DD/MM/YYYY.
  *
- * ONE formatter for the whole application. The backend speaks ISO — that is a
- * data format and stays untouched — and this is the only place it becomes
- * something a person reads. A second implementation would eventually disagree
- * about the day/month order, which is the one mistake nobody notices until a
- * transport is planned for the wrong date.
+ * The application's one place where an ISO date becomes something a person
+ * reads (the Excel factuurcontrole uses the dashed variant below, built on the
+ * same reordering). The backend speaks ISO — that is a data format and stays
+ * untouched. A second implementation would eventually disagree about the
+ * day/month order, which is the one mistake nobody notices until a transport
+ * is planned for the wrong date.
  *
  * Anything that is not a calendar date passes through unchanged rather than
  * becoming "NaN/NaN/NaN".
  */
 export function formatCalendarDate(isoDate: string | null): string | null {
-  if (isoDate === null) {
-    return null;
-  }
+  return isoDate === null ? null : reorderCalendarDate(isoDate, "/");
+}
 
+/**
+ * A calendar date as DD-MM-YYYY: the Excel factuurcontrole's own notation
+ * (owner, December 2026), matching the dates in the backend's match messages
+ * shown on the same page. Every date on that page goes
+ * through this one function — tables, notes, hover texts alike.
+ *
+ * Empty input becomes "", never "undefined"; anything that is not a
+ * `YYYY-MM-DD` value passes through unchanged. Pure string work: no Date
+ * object, so no timezone can move the day.
+ */
+export function formatDashedCalendarDate(isoDate: string | null | undefined): string {
+  return isoDate ? reorderCalendarDate(isoDate, "-") : "";
+}
+
+function reorderCalendarDate(isoDate: string, separator: "/" | "-"): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) {
     return isoDate;
   }
 
   const [year, month, day] = isoDate.split("-");
 
-  return `${day}/${month}/${year}`;
+  return [day, month, year].join(separator);
 }
 
 /** Today, as the operator's own calendar day. */

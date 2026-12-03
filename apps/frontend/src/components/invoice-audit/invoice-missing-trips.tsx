@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import type { InvoiceAuditResult, MissingTrip } from "@/lib/api/invoice-audit";
+import { formatDashedCalendarDate } from "@/lib/calendar/calendar-dates";
 import { useTranslation } from "@/lib/i18n/language-provider";
 
 import { InvoicePriceReliabilityNote } from "./invoice-price-reliability";
@@ -74,7 +75,7 @@ function MissingTripItem({ missing }: { missing: MissingTrip }) {
         </Link>
         <span className="text-secondary">{missing.containerNumber}</span>
         <span className="tabular-nums text-secondary">
-          {missing.planningDate}
+          {formatDashedCalendarDate(missing.planningDate)}
         </span>
         <span className="text-secondary">{missing.route}</span>
         {missing.combinationEnd ? (

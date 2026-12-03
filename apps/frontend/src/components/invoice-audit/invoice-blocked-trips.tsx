@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import type { InvoiceAuditResult } from "@/lib/api/invoice-audit";
+import { formatDashedCalendarDate } from "@/lib/calendar/calendar-dates";
 import { useTranslation } from "@/lib/i18n/language-provider";
 
 /**
@@ -38,7 +39,7 @@ export function InvoiceBlockedTrips({ result }: { result: InvoiceAuditResult }) 
               {blocked.bookingNumber ?? blocked.tripId}
             </Link>
             <span className="text-secondary">{blocked.containerNumber}</span>
-            <span className="tabular-nums text-secondary">{blocked.planningDate}</span>
+            <span className="tabular-nums text-secondary">{formatDashedCalendarDate(blocked.planningDate)}</span>
             <span className="ml-auto text-xs text-warning">
               {t("invoiceAudit.column.row")} {blocked.blockingRowNumbers.join(", ")}
             </span>
