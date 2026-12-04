@@ -231,7 +231,7 @@ function toDetail(value: unknown): string | null {
   return line === "" ? null : line;
 }
 
-/** Well above the service's five: a larger figure is not a reconnect count. */
+/** Well above the service's threshold of five, which it never reports beyond. */
 const MAX_REPORTED_ATTEMPTS = 100;
 
 /**

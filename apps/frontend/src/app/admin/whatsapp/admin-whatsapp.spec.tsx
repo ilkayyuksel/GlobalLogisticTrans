@@ -96,9 +96,9 @@ describe("the status the page shows", () => {
   it.each([
     ["CONNECTED", "Verbonden"],
     ["CONNECTING", "Verbinden…"],
-    ["DISCONNECTED", "Verbinding verbroken — opnieuw verbinden…"],
+    ["DISCONNECTED", "Opnieuw verbinden — de verbinding is tijdelijk onderbroken"],
     ["PAIRING_REQUIRED", "Koppeling vereist — scan QR-code"],
-    ["ERROR", "WhatsApp is niet beschikbaar"],
+    ["ERROR", "Storing — WhatsApp is niet bereikbaar"],
     ["DISABLED", "WhatsApp staat uit in deze omgeving"],
   ])("says %s in the operator's own words", async (state, sentence) => {
     respond({ status: state, qr: state === "PAIRING_REQUIRED" ? "code" : null });
@@ -113,6 +113,19 @@ describe("the status the page shows", () => {
 
     expect(
       await screen.findByText(/klaar om PDF.s te versturen/),
+    ).toBeInTheDocument();
+  });
+
+  /*
+   * The connection lives in the WhatsApp service on the server (December
+   * 2026). Nothing on this page may suggest it has to stay open.
+   */
+  it("says the connection stays active on the server when the page or browser is closed", async () => {
+    respond({ status: "CONNECTED", qr: null });
+    renderPage();
+
+    expect(
+      await screen.findByText(/blijft op de server actief, ook als je deze pagina, de browser of Trano sluit/),
     ).toBeInTheDocument();
   });
 });
@@ -158,7 +171,7 @@ describe("when the QR appears", () => {
     respond({ status: "DISCONNECTED", qr: "stale-code" });
     renderPage();
 
-    expect(await status()).toHaveTextContent("Verbinding verbroken");
+    expect(await status()).toHaveTextContent("Opnieuw verbinden");
     expect(qr()).not.toBeInTheDocument();
   });
 });
@@ -222,6 +235,23 @@ describe("polling", () => {
 
     expect(pairingCalls()).toBe(afterMount);
   }, 10_000);
+
+  /*
+   * The page only READS: no call it makes can open, close or reset the
+   * connection, so opening or closing it changes nothing on the server.
+   */
+  it("only ever reads the status — it has no way to touch the connection", async () => {
+    respond({ status: "DISCONNECTED", qr: null });
+    const view = renderPage();
+
+    await waitFor(() => expect(pairingCalls()).toBeGreaterThanOrEqual(1));
+    view.unmount();
+
+    for (const [path, init] of requestMock.mock.calls as [string, RequestInit | undefined][]) {
+      expect(path).toBe(PAIRING_PATH);
+      expect(init?.method ?? "GET").toBe("GET");
+    }
+  });
 });
 
 describe("when the endpoint fails", () => {
@@ -303,7 +333,7 @@ describe("when the connection drops and re-linking may be needed", () => {
     );
     renderPage();
 
-    expect(await status()).toHaveTextContent("Verbinding verbroken");
+    expect(await status()).toHaveTextContent("Opnieuw verbinden");
     expect(qr()).not.toBeInTheDocument();
 
     await waitFor(() => expect(qr()).toBeInTheDocument(), { timeout: 6_000 });
@@ -335,7 +365,7 @@ describe("when the connection drops and re-linking may be needed", () => {
     respond({ status: "ERROR", qr: null, detail: "clearing the session directory failed (Error: EBUSY); retrying in 5s" });
     renderPage();
 
-    expect(await status()).toHaveTextContent("WhatsApp is niet beschikbaar");
+    expect(await status()).toHaveTextContent("Storing — WhatsApp is niet bereikbaar");
     expect(note()).toHaveTextContent("niet bereikbaar");
     expect(note()).toHaveTextContent("EBUSY");
     expect(await status()).not.toHaveTextContent("Verbonden");
@@ -420,9 +450,10 @@ describe("when the connection drops and re-linking may be needed", () => {
 });
 
 /*
- * ── AT MOST FIVE AUTOMATIC RECONNECTS, THEN THE QR (December 2026) ──────────
- * While the service reconnects the attempt is named; once the fifth failed the
- * page says reconnecting stopped and shows the new QR by itself.
+ * ── FIVE FAILED RECONNECTS ARE A WARNING, NEVER A NEW QR (December 2026) ────
+ * While the service reconnects the attempt is named. Once five failed the page
+ * shows a failure ("Storing") and says reconnecting carries on with the
+ * pairing kept. A QR appears only when WhatsApp itself ended the pairing.
  */
 describe("the automatic reconnects and what follows them", () => {
   const note = () => screen.queryByTestId("whatsapp-state-note");
@@ -441,62 +472,68 @@ describe("the automatic reconnects and what follows them", () => {
     expect(qr()).not.toBeInTheDocument();
   });
 
-  it("9. after the fifth failure: says reconnecting stopped and shows the new QR without a click", async () => {
-    respond(
-      {
-        status: "DISCONNECTED",
-        qr: null,
-        detail: "the connection dropped (405); reconnect attempt 5/5 in 30s",
-        reconnect: { attempt: 5, maxAttempts: 5, exhausted: false },
-      } as never,
-      {
-        status: "PAIRING_REQUIRED",
-        qr: "fresh-qr",
-        detail: "5 automatic reconnects failed (405); a new pairing is needed",
-        reconnect: { attempt: 5, maxAttempts: 5, exhausted: true },
-      } as never,
-    );
-    renderPage();
-
-    await waitFor(() => expect(qr()).toBeInTheDocument(), { timeout: 6_000 });
-    expect(progress()).toHaveTextContent("Opnieuw verbinden gestopt — scan de QR-code om WhatsApp opnieuw te koppelen.");
-    // No "reconnecting by itself" any more, and nothing to press.
-    expect(note()).not.toHaveTextContent("Trano probeert automatisch opnieuw te verbinden");
-    expect(screen.getByText("Scan deze QR-code")).toBeInTheDocument();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
-  });
-
-  it("stopped, the new QR not there yet: says it is being made, never a blank card", async () => {
+  it("after five failures: 'Storing', reconnecting carries on, the pairing is kept, and no QR", async () => {
     respond({
-      status: "PAIRING_REQUIRED",
+      status: "ERROR",
       qr: null,
-      detail: "5 automatic reconnects failed (405); a new pairing is needed",
+      detail: "5 reconnect attempts failed (405); the session is kept — attempt 6 in 30s",
       reconnect: { attempt: 5, maxAttempts: 5, exhausted: true },
     } as never);
     renderPage();
 
-    await waitFor(() => expect(progress()).toHaveTextContent("Opnieuw verbinden gestopt"));
-    expect(note()).toHaveTextContent("Er wordt een nieuwe QR-code aangemaakt");
+    await waitFor(() =>
+      expect(progress()).toHaveTextContent(
+        "Storing — 5 pogingen om opnieuw te verbinden zijn mislukt. Trano blijft automatisch opnieuw proberen en de koppeling blijft bewaard: er hoeft niets gescand te worden.",
+      ),
+    );
+    expect(await status()).toHaveTextContent("Storing");
+    expect(note()).toHaveTextContent("the session is kept");
+    expect(note()).not.toHaveTextContent("gestopt");
     expect(qr()).not.toBeInTheDocument();
+    expect(screen.queryByText("Scan deze QR-code")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("the scan connects: the QR and the attempt line go, 'Verbonden' shows", async () => {
+  it("the network returns: 'Storing' gives way to 'Verbonden' by itself", async () => {
     respond(
       {
-        status: "PAIRING_REQUIRED",
-        qr: "fresh-qr",
-        detail: null,
+        status: "ERROR",
+        qr: null,
+        detail: "12 reconnect attempts failed (network); the session is kept — attempt 13 in 30s",
         reconnect: { attempt: 5, maxAttempts: 5, exhausted: true },
       } as never,
       { status: "CONNECTED", qr: null, detail: null, reconnect: null } as never,
     );
     renderPage();
 
-    await waitFor(() => expect(qr()).toBeInTheDocument());
+    await waitFor(() => expect(progress()).toHaveTextContent("Storing"));
     await waitFor(async () => expect(await status()).toHaveTextContent("Verbonden"), { timeout: 6_000 });
 
-    expect(qr()).not.toBeInTheDocument();
     expect(progress()).not.toBeInTheDocument();
+    expect(qr()).not.toBeInTheDocument();
+  });
+
+  it("WhatsApp ended the pairing: the QR appears by itself, without an attempt line", async () => {
+    respond(
+      {
+        status: "ERROR",
+        qr: null,
+        detail: "6 reconnect attempts failed (network); the session is kept — attempt 7 in 30s",
+        reconnect: { attempt: 5, maxAttempts: 5, exhausted: true },
+      } as never,
+      {
+        status: "PAIRING_REQUIRED",
+        qr: "fresh-qr",
+        detail: "WhatsApp reported the session invalid (401); a new pairing is needed",
+        reconnect: null,
+      } as never,
+    );
+    renderPage();
+
+    await waitFor(() => expect(qr()).toBeInTheDocument(), { timeout: 6_000 });
+    expect(await status()).toHaveTextContent("Koppeling vereist");
+    expect(progress()).not.toBeInTheDocument();
+    expect(screen.getByText("Scan deze QR-code")).toBeInTheDocument();
   });
 
   it("an older backend without the progress field: no crash, no attempt line", async () => {

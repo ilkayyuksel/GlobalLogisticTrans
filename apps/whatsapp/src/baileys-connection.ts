@@ -9,7 +9,7 @@ import { createCredentialWriter } from "./credential-writer";
 import { toJid } from "./jid";
 import {
   CloseAction,
-  MAX_RECONNECT_ATTEMPTS,
+  RECONNECT_WARNING_AFTER_ATTEMPTS,
   backoffDelayMs,
   decideAfterClose,
 } from "./reconnect-policy";
@@ -199,17 +199,21 @@ export async function createBaileysConnection(
 
   /**
    * The automatic reconnects of the CURRENT interruption, 0 when none is
-   * running (owner, December 2026: at most `MAX_RECONNECT_ATTEMPTS`).
+   * running. Unbounded: past `RECONNECT_WARNING_AFTER_ATTEMPTS` the status
+   * becomes ERROR, but reconnecting never stops on a count.
    *
    * Separate from `consecutiveFailures`, which paces the backoff and is shared
    * with retries of a fresh pairing. Only a scheduled reconnect after an
    * ordinary drop counts here — never a status read, a QR rotation or a
    * pairing socket — and each closed socket is counted once (`closeHandled`).
-   * Reset by a successful open.
+   * Reset by a successful open and by a genuine new pairing.
    */
   let reconnectAttempts = 0;
-  /** True once the attempts ran out and a fresh pairing took over, until a socket opens. */
-  let reconnectExhausted = false;
+
+  /** Whether this interruption has outlasted the warning threshold. */
+  function reconnectFailing(): boolean {
+    return reconnectAttempts > RECONNECT_WARNING_AFTER_ATTEMPTS;
+  }
 
   /**
    * Which socket is current.
@@ -266,8 +270,12 @@ export async function createBaileysConnection(
      * a fresh QR. Announcing CONNECTING for that half-second would take the
      * pairing notice off the operator's screen and put it back moments later,
      * and the thing they need to know has not changed: somebody has to scan.
+     *
+     * A failing interruption keeps its ERROR for the same reason: every retry
+     * would otherwise blink it to CONNECTING for the length of the attempt and
+     * write two log lines every half minute for as long as the outage lasts.
      */
-    if (status !== WhatsAppStatus.PAIRING_REQUIRED) {
+    if (status !== WhatsAppStatus.PAIRING_REQUIRED && !reconnectFailing()) {
       report(WhatsAppStatus.CONNECTING, "opening a connection");
     }
 
@@ -345,9 +353,8 @@ export async function createBaileysConnection(
     // Reset here, not on the attempt: a link that drops once an hour should
     // always retry after one second rather than inheriting yesterday's ladder.
     consecutiveFailures = 0;
-    // A later interruption gets its full set of automatic reconnects again.
+    // A later interruption is counted from the start again.
     reconnectAttempts = 0;
-    reconnectExhausted = false;
     report(WhatsAppStatus.CONNECTED, null);
   }
 
@@ -447,28 +454,31 @@ export async function createBaileysConnection(
       return;
     }
 
-    /*
-     * The last automatic reconnect failed as well (owner, December 2026): no
-     * further attempt. Every armed timer is cancelled and a fresh pairing
-     * starts — the one path that clears the session — so a new QR appears by
-     * itself instead of "retrying in 30s" for ever.
-     */
-    if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
-      cancelReconnect();
-      reconnectExhausted = true;
-      void startFreshPairing(statusCode, `${MAX_RECONNECT_ATTEMPTS} automatic reconnects failed`);
-
-      return;
-    }
-
     reconnectAttempts += 1;
 
     const delayMs = nextBackoffMs();
+    const code = statusCode ?? "network";
+    const seconds = Math.round(delayMs / 1000);
 
-    report(
-      WhatsAppStatus.DISCONNECTED,
-      `the connection dropped (${statusCode ?? "network"}); reconnect attempt ${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS} in ${Math.round(delayMs / 1000)}s`,
-    );
+    /*
+     * Past the warning threshold the interruption is reported as a failure, so
+     * an operator can see something is wrong — and NOTHING else changes. The
+     * session is kept and the next attempt is armed on the capped backoff,
+     * because a drop that WhatsApp did not call a logout is an outage, and an
+     * outage ends by itself. Clearing the session here is what used to cost a
+     * valid pairing after every outage longer than a minute.
+     */
+    if (reconnectFailing()) {
+      report(
+        WhatsAppStatus.ERROR,
+        `${reconnectAttempts - 1} reconnect attempts failed (${code}); the session is kept — attempt ${reconnectAttempts} in ${seconds}s`,
+      );
+    } else {
+      report(
+        WhatsAppStatus.DISCONNECTED,
+        `the connection dropped (${code}); reconnect attempt ${reconnectAttempts}/${RECONNECT_WARNING_AFTER_ATTEMPTS} in ${seconds}s`,
+      );
+    }
 
     armRetry(delayMs, open);
   }
@@ -526,6 +536,10 @@ export async function createBaileysConnection(
   }
 
   async function startFreshPairing(statusCode: number | null, cause: string): Promise<void> {
+    // The stored session is dead, so there is nothing left to reconnect: any
+    // armed attempt is dropped and the interruption is no longer counted.
+    cancelReconnect();
+    reconnectAttempts = 0;
     pendingQr = null;
     report(
       WhatsAppStatus.PAIRING_REQUIRED,
@@ -606,14 +620,22 @@ export async function createBaileysConnection(
 
     statusDetail: () => (status === WhatsAppStatus.CONNECTED ? null : lastDetail),
 
+    /*
+     * Capped at the threshold on the wire: past it the screen says the
+     * reconnects keep failing, and the running count would only be noise.
+     */
     reconnectProgress: (): ReconnectProgress | null => {
-      if (reconnectExhausted) {
-        return { attempt: MAX_RECONNECT_ATTEMPTS, maxAttempts: MAX_RECONNECT_ATTEMPTS, exhausted: true };
+      if (
+        reconnectAttempts === 0 ||
+        status === WhatsAppStatus.CONNECTED ||
+        status === WhatsAppStatus.PAIRING_REQUIRED
+      ) {
+        return null;
       }
 
-      return reconnectAttempts > 0 && status !== WhatsAppStatus.CONNECTED
-        ? { attempt: reconnectAttempts, maxAttempts: MAX_RECONNECT_ATTEMPTS, exhausted: false }
-        : null;
+      return reconnectFailing()
+        ? { attempt: RECONNECT_WARNING_AFTER_ATTEMPTS, maxAttempts: RECONNECT_WARNING_AFTER_ATTEMPTS, exhausted: true }
+        : { attempt: reconnectAttempts, maxAttempts: RECONNECT_WARNING_AFTER_ATTEMPTS, exhausted: false };
     },
 
     async sendDocument(request: SendDocumentRequest): Promise<void> {

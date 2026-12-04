@@ -22,7 +22,11 @@ export const WhatsAppStatus = {
    * deliberately distinct from DISCONNECTED — waiting will not fix it.
    */
   PAIRING_REQUIRED: "PAIRING_REQUIRED",
-  /** The connection failed in a way retrying has not resolved. */
+  /**
+   * The connection failed in a way retrying has not resolved (yet). Includes an
+   * outage that outlasted `RECONNECT_WARNING_AFTER_ATTEMPTS` — reconnecting
+   * continues then, with the session kept.
+   */
   ERROR: "ERROR",
 } as const;
 
@@ -31,9 +35,14 @@ export type WhatsAppStatus =
 
 /** The automatic reconnects of one interruption, for the pairing screen. */
 export interface ReconnectProgress {
-  /** The attempt now scheduled or running, 1-based; equal to the maximum once exhausted. */
+  /** The attempt now scheduled or running, 1-based; capped at `maxAttempts`. */
   readonly attempt: number;
+  /** The warning threshold — never a limit on the reconnecting itself. */
   readonly maxAttempts: number;
+  /**
+   * True once that many attempts failed: the status is ERROR, reconnecting
+   * goes on at the slowest step, and the session is kept.
+   */
   readonly exhausted: boolean;
 }
 
@@ -73,8 +82,9 @@ export interface WhatsAppConnection {
   statusDetail(): string | null;
   /**
    * Where the automatic reconnects of the current interruption stand, or null
-   * when none is under way and none has run out. `exhausted` is true once the
-   * last one failed and a fresh pairing took over.
+   * when none is under way (connected, or pairing genuinely required).
+   * `exhausted` is true once the warning threshold of failed attempts is
+   * passed; reconnecting continues and the session is kept.
    */
   reconnectProgress(): ReconnectProgress | null;
   sendDocument(request: SendDocumentRequest): Promise<void>;

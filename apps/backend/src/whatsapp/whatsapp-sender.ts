@@ -98,9 +98,10 @@ export interface WhatsAppPairing {
    */
   readonly detail: string | null;
   /**
-   * The automatic reconnects of the current interruption (at most five), or
-   * null when none is running. `exhausted` once the last one failed and a new
-   * pairing took over (owner, December 2026).
+   * The automatic reconnects of the current interruption, or null when none
+   * is running. `exhausted` once five of them failed: the status is then
+   * ERROR, but the service keeps reconnecting and keeps the session — five
+   * failures never start a new pairing (owner, December 2026).
    */
   readonly reconnect: WhatsAppReconnectProgress | null;
 }

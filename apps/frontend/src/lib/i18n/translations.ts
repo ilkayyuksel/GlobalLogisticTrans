@@ -663,12 +663,12 @@ const nl = {
   "admin.whatsapp.state.CONNECTED": "Verbonden",
   "admin.whatsapp.state.CONNECTING": "Verbinden…",
   "admin.whatsapp.state.DISCONNECTED":
-    "Verbinding verbroken — opnieuw verbinden…",
+    "Opnieuw verbinden — de verbinding is tijdelijk onderbroken",
   "admin.whatsapp.state.PAIRING_REQUIRED": "Koppeling vereist — scan QR-code",
-  "admin.whatsapp.state.ERROR": "WhatsApp is niet beschikbaar",
+  "admin.whatsapp.state.ERROR": "Storing — WhatsApp is niet bereikbaar",
   "admin.whatsapp.state.DISABLED": "WhatsApp staat uit in deze omgeving",
   "admin.whatsapp.connectedHint":
-    "WhatsApp is verbonden en klaar om PDF’s te versturen.",
+    "WhatsApp is verbonden en klaar om PDF’s te versturen. De verbinding blijft op de server actief, ook als je deze pagina, de browser of Trano sluit.",
   "admin.whatsapp.step.openWhatsApp": "Open WhatsApp op je telefoon",
   "admin.whatsapp.step.settings": "Ga naar Instellingen",
   "admin.whatsapp.step.linkedDevices": "Gekoppelde apparaten",
@@ -678,12 +678,13 @@ const nl = {
   "admin.whatsapp.qrPending": "Er wordt een nieuwe QR-code aangemaakt — die verschijnt hier vanzelf.",
   "admin.whatsapp.qrExpired": "De QR-code is verlopen — een nieuwe code wordt automatisch opgehaald.",
   "admin.whatsapp.reconnectingHint":
-    "Trano probeert automatisch opnieuw te verbinden. Moet WhatsApp opnieuw gekoppeld worden, dan verschijnt de QR-code hier vanzelf.",
+    "Trano probeert automatisch opnieuw te verbinden; de bestaande koppeling blijft bewaard. Je hoeft deze pagina niet open te houden. Moet WhatsApp opnieuw gekoppeld worden, dan verschijnt de QR-code hier vanzelf.",
   "admin.whatsapp.errorHint":
     "WhatsApp is op dit moment niet bereikbaar. Moet WhatsApp opnieuw gekoppeld worden, dan verschijnt de QR-code hier vanzelf.",
   "admin.whatsapp.detailLabel": "Laatste melding van de WhatsApp-dienst",
   "admin.whatsapp.reconnectAttempt": "Opnieuw verbinden — poging {attempt}/{max}",
-  "admin.whatsapp.reconnectStopped": "Opnieuw verbinden gestopt — scan de QR-code om WhatsApp opnieuw te koppelen.",
+  "admin.whatsapp.reconnectFailing":
+    "Storing — {max} pogingen om opnieuw te verbinden zijn mislukt. Trano blijft automatisch opnieuw proberen en de koppeling blijft bewaard: er hoeft niets gescand te worden.",
   "admin.whatsapp.qrHint":
     "De QR-code vernieuwt vanzelf zolang de koppeling nog niet gelukt is.",
   "ritten.whatsapp.status.connected": "Verbonden",
@@ -1990,12 +1991,13 @@ const tr: Translations = {
   "admin.whatsapp.statusLabel": "Durum",
   "admin.whatsapp.state.CONNECTED": "Bağlı",
   "admin.whatsapp.state.CONNECTING": "Verbinden…",
-  "admin.whatsapp.state.DISCONNECTED": "Bağlantı koptu — yeniden bağlanılıyor…",
+  "admin.whatsapp.state.DISCONNECTED": "Yeniden bağlanılıyor — bağlantı geçici olarak kesildi",
   "admin.whatsapp.state.PAIRING_REQUIRED":
     "Eşleştirme gerekli — QR kodu okutun",
-  "admin.whatsapp.state.ERROR": "WhatsApp kullanılamıyor",
+  "admin.whatsapp.state.ERROR": "Arıza — WhatsApp'a ulaşılamıyor",
   "admin.whatsapp.state.DISABLED": "WhatsApp bu ortamda kapalı",
-  "admin.whatsapp.connectedHint": "WhatsApp bağlı ve PDF göndermeye hazır.",
+  "admin.whatsapp.connectedHint":
+    "WhatsApp bağlı ve PDF göndermeye hazır. Bu sayfayı, tarayıcıyı veya Trano'yu kapatsanız da bağlantı sunucuda etkin kalır.",
   "admin.whatsapp.step.openWhatsApp": "Telefonunuzda WhatsApp’ı açın",
   "admin.whatsapp.step.settings": "Ayarlar’a gidin",
   "admin.whatsapp.step.linkedDevices": "Bağlı cihazlar",
@@ -2005,12 +2007,13 @@ const tr: Translations = {
   "admin.whatsapp.qrPending": "Yeni bir QR kodu oluşturuluyor — burada kendiliğinden görünecek.",
   "admin.whatsapp.qrExpired": "QR kodunun süresi doldu — yeni kod otomatik olarak alınıyor.",
   "admin.whatsapp.reconnectingHint":
-    "Trano otomatik olarak yeniden bağlanmaya çalışıyor. WhatsApp'ın yeniden bağlanması gerekirse QR kodu burada kendiliğinden görünür.",
+    "Trano otomatik olarak yeniden bağlanmaya çalışıyor; mevcut eşleştirme korunur. Bu sayfayı açık tutmanız gerekmez. WhatsApp'ın yeniden bağlanması gerekirse QR kodu burada kendiliğinden görünür.",
   "admin.whatsapp.errorHint":
     "WhatsApp şu anda erişilemiyor. WhatsApp'ın yeniden bağlanması gerekirse QR kodu burada kendiliğinden görünür.",
   "admin.whatsapp.detailLabel": "WhatsApp hizmetinin son mesajı",
   "admin.whatsapp.reconnectAttempt": "Yeniden bağlanılıyor — deneme {attempt}/{max}",
-  "admin.whatsapp.reconnectStopped": "Yeniden bağlanma durduruldu — WhatsApp'ı yeniden bağlamak için QR kodunu tarayın.",
+  "admin.whatsapp.reconnectFailing":
+    "Arıza — {max} yeniden bağlanma denemesi başarısız oldu. Trano otomatik olarak denemeye devam ediyor ve eşleştirme korunuyor: QR kodu taramanız gerekmez.",
   "admin.whatsapp.qrHint":
     "Eşleştirme tamamlanana kadar QR kodu kendiliğinden yenilenir.",
   "ritten.whatsapp.status.connected": "BaÄlÄ±",

@@ -14,9 +14,11 @@ import type { TranslationKey } from "@/lib/i18n/translations";
  *                                  out to be needed, the QR appears here
  *   ERROR                          not available; the same promise
  *
- * The automatic reconnects are counted (at most five, December 2026): while
- * they run the attempt is named ("poging 3/5"); once they ran out the page
- * says reconnecting stopped and the new QR — drawn above — is to be scanned.
+ * The automatic reconnects are counted (December 2026): the first five are
+ * named ("poging 3/5"); once five failed the service reports a failure and
+ * the page says so — and that reconnecting CONTINUES with the pairing kept,
+ * so nobody reaches for their phone. A QR appears only when WhatsApp itself
+ * ended the pairing. None of this needs the page to stay open.
  *
  * Nothing here asks for a click: the page polls, and the QR shows up the
  * moment the service offers one. The service's own reason — the disconnect
@@ -49,7 +51,7 @@ export function PairingStateNote({ pairing, qrExpired }: { pairing: WhatsAppPair
   );
 }
 
-/** "Opnieuw verbinden — poging 3/5", or that reconnecting stopped; null otherwise. */
+/** "Opnieuw verbinden — poging 3/5", or that five failed and it carries on; null otherwise. */
 function reconnectLine(pairing: WhatsAppPairing, t: (key: TranslationKey) => string): string | null {
   const reconnect = pairing.reconnect ?? null;
 
@@ -58,7 +60,7 @@ function reconnectLine(pairing: WhatsAppPairing, t: (key: TranslationKey) => str
   }
 
   if (reconnect.exhausted) {
-    return t("admin.whatsapp.reconnectStopped");
+    return t("admin.whatsapp.reconnectFailing").replace("{max}", String(reconnect.maxAttempts));
   }
 
   return t("admin.whatsapp.reconnectAttempt")

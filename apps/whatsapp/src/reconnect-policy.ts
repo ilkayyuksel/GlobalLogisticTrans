@@ -174,14 +174,24 @@ export function decideAfterClose(
 const BACKOFF_LADDER_MS: readonly number[] = [1_000, 2_000, 5_000, 10_000, 30_000];
 
 /**
- * How many automatic reconnects one interruption gets (owner, December 2026).
+ * After how many failed reconnects one interruption is reported as a FAILURE
+ * (ERROR, "Storing") rather than as an ordinary reconnect (owner, December 2026).
  *
- * When the fifth one fails too, the service stops reconnecting and starts a
- * fresh pairing: the stored session is cleared and a new QR is offered, so an
- * operator scans instead of watching "retrying in 30s" for days — the 405
- * case. A successful open resets the count; a later drop gets five again.
+ * ── A WARNING, NEVER A RESET ────────────────────────────────────────────────
+ * This number used to end the reconnecting: when the fifth attempt failed, the
+ * stored session was cleared and a new QR offered. Five attempts on this ladder
+ * span under a minute, so any outage longer than that — a router restart, a
+ * host waking from sleep, WhatsApp's own maintenance — deleted a session that
+ * was perfectly valid, and the account had to be linked again after a few
+ * hours of running. Clearing did not even help the 405 it was added for: that
+ * is cured by presenting the current WhatsApp Web version, not by a new QR.
+ *
+ * Now the attempts never run out. Reconnecting continues at
+ * `MAXIMUM_BACKOFF_MS` for as long as the outage lasts, the session stays on
+ * disk, and only WhatsApp itself saying the credentials are dead (see
+ * `PAIRING_CODES`) leads to a new pairing. A successful open resets the count.
  */
-export const MAX_RECONNECT_ATTEMPTS = 5;
+export const RECONNECT_WARNING_AFTER_ATTEMPTS = 5;
 
 export const MAXIMUM_BACKOFF_MS = BACKOFF_LADDER_MS[BACKOFF_LADDER_MS.length - 1];
 

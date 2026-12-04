@@ -313,6 +313,12 @@ morning, so the service does not:
   "logged out" costs a person a trip to their phone while guessing the other
   way costs one more attempt;
 - reconnects back off 1s, 2s, 5s, 10s, 30s and reset on success;
+- reconnecting never stops on a count. After five failed attempts in one
+  interruption the status becomes ERROR (shown as "Storing") so the outage is
+  visible, but the next attempt is still armed every 30 seconds and the session
+  stays on disk. An earlier rule (December 2026) cleared the session and forced
+  a new QR after the fifth failure; five attempts span under a minute, so every
+  longer outage cost a valid pairing, and it was withdrawn;
 - exactly three codes clear the session — the phone unlinking the device, a
   session that no longer decrypts, and a multi-device mismatch. Each is WhatsApp
   stating the credentials are dead;
@@ -331,6 +337,19 @@ start finds credentials it cannot load.
 
 A QR code is offered only while the status is PAIRING_REQUIRED. A transient
 disconnect reports DISCONNECTED and returns no QR at all.
+
+The connection belongs to the `whatsapp` container alone (`restart:
+unless-stopped`, session on the `whatsapp_session` volume). No browser, open
+page, signed-in user or frontend process is involved in keeping it up:
+`/admin/whatsapp` only reads `/pairing`, and closing it, or TRANO, changes
+nothing on the server. The service has no idle timeout; Baileys' own keepalive
+holds the socket, and while connected no timer of the service's own is armed.
+
+Exactly one process may own a session directory. The deployment guarantees it
+— one `whatsapp` service, no replicas, and compose stops the old container
+before starting its replacement. Running a second copy against the same volume
+(a manual `docker compose run`, or a copied session elsewhere) makes the two
+replace each other (440) and is not supported.
 
 ## Reachable out, not reachable in
 

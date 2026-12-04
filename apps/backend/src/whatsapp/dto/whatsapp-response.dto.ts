@@ -75,7 +75,7 @@ export class WhatsAppPairingResponseDto {
     type: Object,
     example: { attempt: 3, maxAttempts: 5, exhausted: false },
     description:
-      "The automatic reconnects of the current interruption: which attempt is running, out of how many, and whether they ran out (then a new pairing and QR took over). Null when none is running.",
+      "The automatic reconnects of the current interruption: which attempt is running, out of the warning threshold of five, and whether that many failed (the status is then ERROR; reconnecting continues and the session is kept — no new pairing). Null when none is running.",
   })
   reconnect!: { attempt: number; maxAttempts: number; exhausted: boolean } | null;
 }

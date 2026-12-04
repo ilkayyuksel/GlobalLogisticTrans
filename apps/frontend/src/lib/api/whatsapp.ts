@@ -69,9 +69,8 @@ export interface WhatsAppPairing {
    */
   detail?: string | null;
   /**
-   * The automatic reconnects of the current interruption — at most five, then
-   * a new pairing (December 2026). Null when none is running; absent from an
-   * older backend.
+   * The automatic reconnects of the current interruption (December 2026).
+   * Null when none is running; absent from an older backend.
    */
   reconnect?: WhatsAppReconnectProgress | null;
 }
@@ -79,7 +78,10 @@ export interface WhatsAppPairing {
 export interface WhatsAppReconnectProgress {
   attempt: number;
   maxAttempts: number;
-  /** True once the last attempt failed and a new QR pairing took over. */
+  /**
+   * True once five attempts failed. The service keeps reconnecting and keeps
+   * the pairing — this is a warning, never a new QR.
+   */
   exhausted: boolean;
 }
 

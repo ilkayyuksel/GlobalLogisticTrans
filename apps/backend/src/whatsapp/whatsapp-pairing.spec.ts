@@ -227,7 +227,10 @@ describe("relaying the WhatsApp pairing state", () => {
     });
   });
 
-  /* December 2026: at most five automatic reconnects, then a new pairing. */
+  /*
+   * December 2026: five failed reconnects turn the status into a warning
+   * (ERROR); reconnecting continues and the session is kept — no new pairing.
+   */
   describe("the reconnect progress the service gives", () => {
     it("is relayed while reconnecting, field by field", async () => {
       mockService(200, {
@@ -241,17 +244,19 @@ describe("relaying the WhatsApp pairing state", () => {
       expect((await sender.pairing()).reconnect).toEqual({ attempt: 3, maxAttempts: 5, exhausted: false });
     });
 
-    it("is relayed once the attempts ran out, beside the new QR", async () => {
+    it("is relayed with the failure once five attempts failed — and no QR, because the session is kept", async () => {
       mockService(200, {
-        status: WhatsAppStatus.PAIRING_REQUIRED,
-        qr: "fresh-qr",
-        detail: null,
+        status: WhatsAppStatus.ERROR,
+        qr: "a-stale-code",
+        detail: "5 reconnect attempts failed (405); the session is kept — attempt 6 in 30s",
         reconnect: { attempt: 5, maxAttempts: 5, exhausted: true },
       });
       const { sender } = buildSender();
 
-      await expect(sender.pairing()).resolves.toMatchObject({
-        qr: "fresh-qr",
+      await expect(sender.pairing()).resolves.toEqual({
+        status: WhatsAppStatus.ERROR,
+        qr: null,
+        detail: "5 reconnect attempts failed (405); the session is kept — attempt 6 in 30s",
         reconnect: { attempt: 5, maxAttempts: 5, exhausted: true },
       });
     });
