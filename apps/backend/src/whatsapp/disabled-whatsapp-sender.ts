@@ -41,4 +41,9 @@ export class DisabledWhatsAppSender implements WhatsAppSender {
   async pairing(): Promise<WhatsAppPairing> {
     return { status: WhatsAppStatus.DISABLED, qr: null, detail: null, reconnect: null };
   }
+
+  /** There is no session to discard. */
+  async resetPairing(): Promise<boolean> {
+    return false;
+  }
 }

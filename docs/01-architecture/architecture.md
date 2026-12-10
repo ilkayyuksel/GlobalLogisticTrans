@@ -391,6 +391,26 @@ and the account's own number cannot leak through a field added later. The
 alternative, publishing port 3200, would put a code that links a phone to the
 company's WhatsApp account on the open internet behind nothing at all.
 
+### Re-linking on request
+
+The service clears a session by itself only when WhatsApp says it is dead (401,
+411). That leaves no way out of a session broken in a way WhatsApp does not
+name, so an administrator can discard it by hand ("Opnieuw koppelen" on
+`/admin/whatsapp`, behind a confirmation):
+
+    Browser → backend POST /api/v1/whatsapp/pairing/reset   (authenticated session)
+            → whatsapp:3200 POST /pairing/reset            (internal network)
+
+The service retires the current socket (so its close cannot start a reconnect),
+empties the session directory through the same path as an automatic re-pairing,
+and opens a pairing socket; the QR follows through `/pairing`. A second request
+while one is running does nothing. `logout()` is still never called: the old
+device stays listed on the phone until somebody removes it there. The button is
+not offered while a QR is already waiting or while WhatsApp is disabled.
+
+There is no role model yet, so — like the pairing code itself — the reset is
+available to every signed-in user.
+
 ---
 
 # Authentication

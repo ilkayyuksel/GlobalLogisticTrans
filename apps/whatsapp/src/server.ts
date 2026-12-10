@@ -8,7 +8,7 @@ import {
 } from "./status";
 
 /**
- * The service's only interface: three routes and a health check.
+ * The service's only interface: four routes and a health check.
  *
  * ── DELIBERATELY NOT A GENERAL WHATSAPP API ─────────────────────────────────
  * There is no "send to any number" route in the sense that matters: this
@@ -82,6 +82,17 @@ async function route(
       detail: connection.statusDetail(),
       reconnect: connection.reconnectProgress(),
     });
+
+    return;
+  }
+
+  /*
+   * Destructive, so POST and authenticated like everything else here. The
+   * backend only forwards it for a signed-in user who confirmed it on screen.
+   */
+  if (request.method === "POST" && path === "/pairing/reset") {
+    await connection.resetPairing();
+    sendJson(response, 200, { status: connection.status() });
 
     return;
   }

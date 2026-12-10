@@ -87,6 +87,12 @@ export interface WhatsAppConnection {
    * passed; reconnecting continues and the session is kept.
    */
   reconnectProgress(): ReconnectProgress | null;
+  /**
+   * Discards the stored session and offers a new QR — on an administrator's
+   * explicit request, never by itself. Resolves once the old session is gone
+   * and the pairing socket is opening; the QR follows through `/pairing`.
+   */
+  resetPairing(): Promise<void>;
   sendDocument(request: SendDocumentRequest): Promise<void>;
   close(): Promise<void>;
 }

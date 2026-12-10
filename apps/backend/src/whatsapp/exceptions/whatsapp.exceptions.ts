@@ -90,6 +90,14 @@ export class WhatsAppNotConnectedException extends ServiceUnavailableException {
   }
 }
 
+export class WhatsAppPairingResetFailedException extends ServiceUnavailableException {
+  constructor() {
+    super(
+      "WhatsApp could not start a new pairing. The current link is unchanged; try again shortly.",
+    );
+  }
+}
+
 export class WhatsAppSendFailedException extends BadGatewayException {
   constructor() {
     super(

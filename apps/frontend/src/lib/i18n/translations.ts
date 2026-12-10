@@ -687,6 +687,15 @@ const nl = {
     "Storing — {max} pogingen om opnieuw te verbinden zijn mislukt. Trano blijft automatisch opnieuw proberen en de koppeling blijft bewaard: er hoeft niets gescand te worden.",
   "admin.whatsapp.qrHint":
     "De QR-code vernieuwt vanzelf zolang de koppeling nog niet gelukt is.",
+  "admin.whatsapp.reset.hint":
+    "Blijft de verbinding mislukken, of wil je een ander toestel koppelen? Dan kun je de huidige koppeling verwijderen en een nieuwe QR-code scannen.",
+  "admin.whatsapp.reset.button": "Opnieuw koppelen",
+  "admin.whatsapp.reset.title": "WhatsApp opnieuw koppelen?",
+  "admin.whatsapp.reset.description":
+    "De huidige koppeling wordt verwijderd en er verschijnt een nieuwe QR-code om te scannen.",
+  "admin.whatsapp.reset.consequence":
+    "Tot iemand de nieuwe code scant, kan Trano geen opdrachten via WhatsApp naar chauffeurs sturen. Het oude apparaat kun je daarna op de telefoon verwijderen onder Gekoppelde apparaten.",
+  "admin.whatsapp.reset.confirm": "Koppeling verwijderen",
   "ritten.whatsapp.status.connected": "Verbonden",
   "ritten.whatsapp.status.connecting": "Verbinden…",
   "ritten.whatsapp.status.disconnected":
@@ -2016,6 +2025,15 @@ const tr: Translations = {
     "Arıza — {max} yeniden bağlanma denemesi başarısız oldu. Trano otomatik olarak denemeye devam ediyor ve eşleştirme korunuyor: QR kodu taramanız gerekmez.",
   "admin.whatsapp.qrHint":
     "Eşleştirme tamamlanana kadar QR kodu kendiliğinden yenilenir.",
+  "admin.whatsapp.reset.hint":
+    "Bağlantı başarısız olmaya devam ediyorsa veya başka bir cihaz bağlamak istiyorsanız, mevcut eşleştirmeyi kaldırıp yeni bir QR kodu okutabilirsiniz.",
+  "admin.whatsapp.reset.button": "Yeniden eşleştir",
+  "admin.whatsapp.reset.title": "WhatsApp yeniden eşleştirilsin mi?",
+  "admin.whatsapp.reset.description":
+    "Mevcut eşleştirme kaldırılır ve okutmak için yeni bir QR kodu görünür.",
+  "admin.whatsapp.reset.consequence":
+    "Biri yeni kodu okutana kadar Trano sürücülere WhatsApp ile iş emri gönderemez. Eski cihazı daha sonra telefonda Bağlı cihazlar altından kaldırabilirsiniz.",
+  "admin.whatsapp.reset.confirm": "Eşleştirmeyi kaldır",
   "ritten.whatsapp.status.connected": "BaÄlÄ±",
   "ritten.whatsapp.status.connecting": "Bağlanılıyor…",
   "ritten.whatsapp.status.disconnected":

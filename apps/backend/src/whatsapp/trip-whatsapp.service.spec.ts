@@ -63,6 +63,19 @@ class FakeSender implements WhatsAppSender {
   async pairing(): Promise<WhatsAppPairing> {
     return { status: this.result.status, qr: this.qr, detail: null, reconnect: null };
   }
+
+  resets = 0;
+  resetAccepted = true;
+
+  async resetPairing(): Promise<boolean> {
+    this.resets += 1;
+
+    if (this.resetAccepted) {
+      this.result = { ...this.result, status: WhatsAppStatus.PAIRING_REQUIRED };
+    }
+
+    return this.resetAccepted;
+  }
 }
 
 describe("sending a Trip's transport order over WhatsApp", () => {
@@ -462,6 +475,24 @@ describe("sending a Trip's transport order over WhatsApp", () => {
 
       await expect(service.sendTransportDocument(TRIP_ID)).rejects.toThrow(
         expect.not.stringContaining("/app/storage") as never,
+      );
+    });
+  });
+
+  describe("a new pairing on request", () => {
+    it("discards the link once and answers with the new status", async () => {
+      await expect(service.resetPairing()).resolves.toBe(WhatsAppStatus.PAIRING_REQUIRED);
+
+      expect(sender.resets).toBe(1);
+      expect(logger.warn).toHaveBeenCalled();
+    });
+
+    /** A refusal must reach the screen, never pass as done. */
+    it("refuses with a sentence when the service could not do it", async () => {
+      sender.resetAccepted = false;
+
+      await expect(service.resetPairing()).rejects.toThrow(
+        "WhatsApp could not start a new pairing. The current link is unchanged; try again shortly.",
       );
     });
   });

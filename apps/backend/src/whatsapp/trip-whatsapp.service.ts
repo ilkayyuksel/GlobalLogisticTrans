@@ -18,6 +18,7 @@ import {
   TripHasNoTransportDocumentException,
   UnusablePhoneNumberException,
   WhatsAppNotConnectedException,
+  WhatsAppPairingResetFailedException,
   WhatsAppSendFailedException,
 } from "./exceptions/whatsapp.exceptions";
 import { selectTransportDocument } from "./transport-document-selection";
@@ -109,6 +110,24 @@ export class TripWhatsAppService {
    */
   pairing(): Promise<WhatsAppPairing> {
     return this.sender.pairing();
+  }
+
+  /**
+   * Discards the linked WhatsApp session, on an administrator's request.
+   *
+   * The service keeps a session through every close WhatsApp does not call a
+   * logout, which is right for an outage and leaves no way out of a session
+   * that is broken in a way WhatsApp does not name. This is that way out —
+   * and a person's decision, never an automatic one.
+   */
+  async resetPairing(): Promise<WhatsAppStatus> {
+    this.logger.warn("A new WhatsApp pairing was requested: the current link is discarded");
+
+    if (!(await this.sender.resetPairing())) {
+      throw new WhatsAppPairingResetFailedException();
+    }
+
+    return this.sender.status();
   }
 
   /**

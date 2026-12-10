@@ -326,6 +326,43 @@ describe("relaying the WhatsApp pairing state", () => {
     });
   });
 
+  describe("asking for a new pairing", () => {
+    it("POSTs to the internal /pairing/reset with the service token", async () => {
+      const fetchMock = mockService(200, { status: WhatsAppStatus.PAIRING_REQUIRED });
+      const { sender } = buildSender();
+
+      await expect(sender.resetPairing()).resolves.toBe(true);
+
+      expect(fetchMock.mock.calls[0][0]).toBe("http://whatsapp:3200/pairing/reset");
+      expect(fetchMock.mock.calls[0][1]).toMatchObject({
+        method: "POST",
+        headers: { authorization: `Bearer ${SERVICE_TOKEN}` },
+      });
+    });
+
+    it("reports a refusal as not done, and logs it", async () => {
+      mockService(401, { error: "Unauthorised." });
+      const { sender, logger } = buildSender();
+
+      await expect(sender.resetPairing()).resolves.toBe(false);
+      expect(logger.error).toHaveBeenCalled();
+    });
+
+    it("reports an unreachable service as not done, without the internal address", async () => {
+      global.fetch = jest
+        .fn()
+        .mockRejectedValue(new Error("getaddrinfo ENOTFOUND whatsapp")) as never;
+      const { sender, logger } = buildSender();
+
+      await expect(sender.resetPairing()).resolves.toBe(false);
+      expect(JSON.stringify(logger.error.mock.calls)).not.toContain("ENOTFOUND");
+    });
+
+    it("is never done when WhatsApp is switched off", async () => {
+      await expect(new DisabledWhatsAppSender().resetPairing()).resolves.toBe(false);
+    });
+  });
+
   /** A deployment with WhatsApp switched off has nothing to pair against. */
   it("reports DISABLED and no code when WhatsApp is switched off", async () => {
     await expect(new DisabledWhatsAppSender().pairing()).resolves.toEqual({

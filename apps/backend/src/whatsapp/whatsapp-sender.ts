@@ -132,4 +132,13 @@ export interface WhatsAppSender {
    * pairing screen asks for a QR.
    */
   pairing(): Promise<WhatsAppPairing>;
+
+  /**
+   * Discards the stored WhatsApp session so a new QR is offered.
+   *
+   * True once the transport confirmed it; false when it could not be asked or
+   * refused. Never retried: it is a deliberate act by a person, who sees the
+   * outcome and can press again.
+   */
+  resetPairing(): Promise<boolean>;
 }

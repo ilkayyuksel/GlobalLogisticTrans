@@ -117,4 +117,23 @@ export class WhatsAppStatusController {
 
     return { status, qr, detail, reconnect };
   }
+
+  /*
+   * 200 rather than 201 or 204: nothing is created, and the answer carries the
+   * new status so the screen can show it without waiting for the next poll.
+   */
+  @Post("pairing/reset")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Discard the linked WhatsApp account and offer a new QR",
+    description:
+      "For a link that keeps failing in a way the service does not recover from by itself. The stored session is deleted and the pairing screen shows a new code to scan. Sending is impossible until somebody scans it.",
+  })
+  @ApiOkResponse({ type: WhatsAppStatusResponseDto })
+  @ApiServiceUnavailableResponse({
+    description: "The WhatsApp service could not be asked or refused. The current link is unchanged.",
+  })
+  async resetPairing(): Promise<WhatsAppStatusResponseDto> {
+    return { status: await this.tripWhatsAppService.resetPairing() };
+  }
 }

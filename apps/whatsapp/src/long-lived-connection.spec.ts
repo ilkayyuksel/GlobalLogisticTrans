@@ -381,6 +381,80 @@ describe("a long-lived WhatsApp connection", () => {
       expect(connection.pendingQrCode()).toBeNull();
     },
   );
+
+  /*
+   * ── A NEW PAIRING, ON AN ADMINISTRATOR'S REQUEST (December 2026) ──────────
+   * The automatic rules keep a session through every close WhatsApp does not
+   * call a logout. This is the way out of one that is broken anyway.
+   */
+  describe("19. a new pairing on request", () => {
+    it("from a live connection: the session is discarded, exactly one socket is live, and a QR appears", async () => {
+      await connectedWithSession();
+
+      await connection.resetPairing();
+
+      expect(sockets[0].ended).toBe(true);
+      expect(await readdir(directory)).not.toContain("creds.json");
+      expect(auth.loadAuthState).toHaveBeenCalledTimes(2);
+      expect(connection.status()).toBe(WhatsAppStatus.PAIRING_REQUIRED);
+      expect(connection.statusDetail()).toContain("an administrator asked for a new pairing");
+      expect(liveSockets()).toBe(1);
+
+      sockets[latest()].emitConnectionUpdate({ qr: "fresh-qr" });
+
+      expect(connection.pendingQrCode()).toBe("fresh-qr");
+    });
+
+    /** The retired socket's own close must not arm a reconnect beside the pairing socket. */
+    it("ignores the close of the socket it retired", async () => {
+      await connectedWithSession();
+
+      await connection.resetPairing();
+      sockets[0].emitConnectionUpdate(closeUpdate(DisconnectCode.CONNECTION_CLOSED));
+
+      expect(scheduler.active()).toBe(0);
+      expect(connection.status()).toBe(WhatsAppStatus.PAIRING_REQUIRED);
+      expect(liveSockets()).toBe(1);
+    });
+
+    it("from the middle of a failing outage: the armed reconnect is dropped", async () => {
+      await connectedWithSession();
+      drop(0, 500);
+      for (let attempt = 1; attempt <= 6; attempt += 1) {
+        failNextAttempt(500);
+      }
+
+      await connection.resetPairing();
+
+      expect(scheduler.active()).toBe(0);
+      expect(connection.reconnectProgress()).toBeNull();
+      expect(connection.status()).toBe(WhatsAppStatus.PAIRING_REQUIRED);
+      expect(liveSockets()).toBe(1);
+    });
+
+    /** A double click must not open two pairing sockets. */
+    it("runs once when asked twice at the same time", async () => {
+      await connectedWithSession();
+      const socketsBefore = sockets.length;
+
+      await Promise.all([connection.resetPairing(), connection.resetPairing()]);
+
+      expect(sockets.length).toBe(socketsBefore + 1);
+      expect(liveSockets()).toBe(1);
+    });
+
+    it("pairs normally afterwards", async () => {
+      await connectedWithSession();
+
+      await connection.resetPairing();
+      sockets[latest()].emitConnectionUpdate({ qr: "fresh-qr" });
+      drop(latest(), DisconnectCode.RESTART_REQUIRED);
+      connect();
+
+      expect(connection.status()).toBe(WhatsAppStatus.CONNECTED);
+      expect(connection.pendingQrCode()).toBeNull();
+    });
+  });
 });
 
 /*

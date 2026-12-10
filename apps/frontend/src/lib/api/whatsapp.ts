@@ -86,6 +86,19 @@ export interface WhatsAppReconnectProgress {
 }
 
 /**
+ * Discards the linked WhatsApp account so a new QR is offered.
+ *
+ * Destructive — nothing can be sent until somebody scans the new code — so it
+ * is only ever called after the administrator confirmed it on screen. Answers
+ * with the service's status right after the reset.
+ */
+export function resetWhatsAppPairing(): Promise<{ status: WhatsAppStatus }> {
+  return request<{ status: WhatsAppStatus }>(`${WHATSAPP_PATH}/pairing/reset`, {
+    method: "POST",
+  });
+}
+
+/**
  * Asks the backend for the pairing code.
  *
  * The browser can never reach the WhatsApp service itself: it publishes no port

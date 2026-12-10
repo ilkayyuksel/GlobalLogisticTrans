@@ -34,6 +34,8 @@ import {
 const SEND_TIMEOUT_MS = 60_000;
 /** A status check is a local call on an internal network. */
 const STATUS_TIMEOUT_MS = 5_000;
+/** A reset waits for the last session write and empties a directory first. */
+const RESET_TIMEOUT_MS = 15_000;
 
 @Injectable()
 export class HttpWhatsAppSender implements WhatsAppSender {
@@ -160,6 +162,28 @@ export class HttpWhatsAppSender implements WhatsAppSender {
       });
 
       return { status: WhatsAppStatus.ERROR, qr: null, detail: null, reconnect: null };
+    }
+  }
+
+  async resetPairing(): Promise<boolean> {
+    try {
+      const response = await this.call("/pairing/reset", { method: "POST" }, RESET_TIMEOUT_MS);
+
+      if (!response.ok) {
+        this.logger.error("The WhatsApp service refused to reset the pairing", {
+          httpStatus: response.status,
+        });
+
+        return false;
+      }
+
+      return true;
+    } catch (error: unknown) {
+      this.logger.error("The WhatsApp service could not be reached to reset the pairing", {
+        failure: nameOf(error),
+      });
+
+      return false;
     }
   }
 

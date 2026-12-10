@@ -24,6 +24,7 @@ const TOKEN = "test-token-that-is-long-enough";
 class FakeConnection implements WhatsAppConnection {
   sent: SendDocumentRequest[] = [];
   failWith: Error | null = null;
+  resets = 0;
 
   constructor(
     private currentStatus: WhatsAppStatus = WhatsAppStatus.CONNECTED,
@@ -54,6 +55,11 @@ class FakeConnection implements WhatsAppConnection {
     }
 
     this.sent.push(request);
+  }
+
+  async resetPairing(): Promise<void> {
+    this.resets += 1;
+    this.currentStatus = WhatsAppStatus.PAIRING_REQUIRED;
   }
 
   async close(): Promise<void> {}
@@ -213,6 +219,40 @@ describe("the WhatsApp service's HTTP interface", () => {
       const response = await started.call("/pairing");
 
       expect(response.body).toMatchObject({ qr: null });
+    });
+  });
+
+  describe("a new pairing on request", () => {
+    it("discards the session once and answers with the new status", async () => {
+      const connection = new FakeConnection(WhatsAppStatus.ERROR);
+      started = await listening(connection);
+
+      const response = await started.call("/pairing/reset", { method: "POST" });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ status: WhatsAppStatus.PAIRING_REQUIRED });
+      expect(connection.resets).toBe(1);
+    });
+
+    it("refuses it without the token, and touches nothing", async () => {
+      const connection = new FakeConnection();
+      started = await listening(connection);
+
+      const response = await started.call("/pairing/reset", { method: "POST", authorised: false });
+
+      expect(response.status).toBe(401);
+      expect(connection.resets).toBe(0);
+    });
+
+    /** A GET — a prefetch, a crawler, a stray link — must never unlink anything. */
+    it("does not reset on a GET", async () => {
+      const connection = new FakeConnection();
+      started = await listening(connection);
+
+      const response = await started.call("/pairing/reset");
+
+      expect(response.status).toBe(404);
+      expect(connection.resets).toBe(0);
     });
   });
 

@@ -491,7 +491,9 @@ describe("the automatic reconnects and what follows them", () => {
     expect(note()).not.toHaveTextContent("gestopt");
     expect(qr()).not.toBeInTheDocument();
     expect(screen.queryByText("Scan deze QR-code")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    // Nothing to press to make it retry. The one button is the deliberate,
+    // confirmed way out of a link that keeps failing — never a retry.
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Opnieuw koppelen"]);
   });
 
   it("the network returns: 'Storing' gives way to 'Verbonden' by itself", async () => {
@@ -542,5 +544,108 @@ describe("the automatic reconnects and what follows them", () => {
 
     await waitFor(() => expect(note()).toBeInTheDocument());
     expect(progress()).not.toBeInTheDocument();
+  });
+});
+
+/*
+ * ── "OPNIEUW KOPPELEN" (December 2026) ──────────────────────────────────────
+ * The service keeps its session through every close WhatsApp does not call a
+ * logout. This button is the way out of one that is broken anyway — a
+ * person's decision, behind a confirmation, because nothing can be sent until
+ * somebody scans the new code.
+ */
+describe("re-linking WhatsApp on request", () => {
+  const RESET_PATH = "/api/v1/whatsapp/pairing/reset";
+
+  /** The pairing endpoint answers `before` until the reset, then `after`. */
+  function respondAroundReset(
+    before: { status: string; qr: string | null },
+    after: { status: string; qr: string | null },
+    resetOutcome: "accepted" | "refused" = "accepted",
+  ): jest.Mock {
+    let reset = false;
+    const resetCall = jest.fn();
+
+    requestMock.mockImplementation((...args: unknown[]) => {
+      const [path, options] = args as [string, { method?: string } | undefined];
+
+      if (path === RESET_PATH) {
+        resetCall(options?.method);
+
+        if (resetOutcome === "refused") {
+          return Promise.reject(
+            new ApiError(
+              "SERVICE_UNAVAILABLE",
+              "WhatsApp could not start a new pairing. The current link is unchanged; try again shortly.",
+              503,
+            ),
+          );
+        }
+
+        reset = true;
+
+        return Promise.resolve({ status: "PAIRING_REQUIRED" } as never);
+      }
+
+      return Promise.resolve((reset ? after : before) as never);
+    });
+
+    return resetCall;
+  }
+
+  it("asks first, and touches nothing when the administrator backs out", async () => {
+    const resetCall = respondAroundReset({ status: "ERROR", qr: null }, { status: "PAIRING_REQUIRED", qr: "fresh-qr" });
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Opnieuw koppelen" }));
+    expect(screen.getByText("WhatsApp opnieuw koppelen?")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Annuleren" }));
+
+    expect(resetCall).not.toHaveBeenCalled();
+    expect(screen.queryByText("WhatsApp opnieuw koppelen?")).not.toBeInTheDocument();
+  });
+
+  it("once confirmed: POSTs the reset once and shows the new QR without a refresh", async () => {
+    const resetCall = respondAroundReset({ status: "CONNECTED", qr: null }, { status: "PAIRING_REQUIRED", qr: "fresh-qr" });
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Opnieuw koppelen" }));
+    await userEvent.click(screen.getByRole("button", { name: "Koppeling verwijderen" }));
+
+    expect(resetCall).toHaveBeenCalledTimes(1);
+    expect(resetCall).toHaveBeenCalledWith("POST");
+    await waitFor(() => expect(qr()).toBeInTheDocument());
+    expect(screen.queryByText("WhatsApp opnieuw koppelen?")).not.toBeInTheDocument();
+  });
+
+  it("a refusal stays on screen with the backend's reason, and the dialog stays open", async () => {
+    respondAroundReset({ status: "ERROR", qr: null }, { status: "PAIRING_REQUIRED", qr: "fresh-qr" }, "refused");
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Opnieuw koppelen" }));
+    await userEvent.click(screen.getByRole("button", { name: "Koppeling verwijderen" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The current link is unchanged");
+    expect(screen.getByText("WhatsApp opnieuw koppelen?")).toBeInTheDocument();
+    expect(qr()).not.toBeInTheDocument();
+  });
+
+  /** A QR is already waiting: there is no session left to discard. */
+  it("is not offered while pairing is already required", async () => {
+    respond({ status: "PAIRING_REQUIRED", qr: "waiting-qr" });
+    renderPage();
+
+    await waitFor(() => expect(qr()).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Opnieuw koppelen" })).not.toBeInTheDocument();
+  });
+
+  /** Switched off means no service, and so no session to discard. */
+  it("is not offered while WhatsApp is switched off", async () => {
+    respond({ status: "DISABLED", qr: null });
+    renderPage();
+
+    expect(await status()).toHaveTextContent("WhatsApp staat uit");
+    expect(screen.queryByRole("button", { name: "Opnieuw koppelen" })).not.toBeInTheDocument();
   });
 });

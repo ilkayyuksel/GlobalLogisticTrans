@@ -403,7 +403,7 @@ export async function createBaileysConnection(
         return;
 
       case CloseAction.PAIRING_REQUIRED:
-        void startFreshPairing(statusCode, "WhatsApp reported the session invalid");
+        void startFreshPairing(`WhatsApp reported the session invalid (${statusCode})`);
 
         return;
 
@@ -536,7 +536,28 @@ export async function createBaileysConnection(
     );
   }
 
-  async function startFreshPairing(statusCode: number | null, cause: string): Promise<void> {
+  /**
+   * True while a fresh pairing is clearing the session. A second one started
+   * meanwhile — a double click on "re-link", or a logout arriving during a
+   * manual reset — would open a second socket beside the first.
+   */
+  let freshPairingRunning = false;
+
+  async function startFreshPairing(reason: string): Promise<void> {
+    if (freshPairingRunning) {
+      return;
+    }
+
+    freshPairingRunning = true;
+
+    try {
+      await clearSessionAndReopen(reason);
+    } finally {
+      freshPairingRunning = false;
+    }
+  }
+
+  async function clearSessionAndReopen(reason: string): Promise<void> {
     // The stored session is dead, so there is nothing left to reconnect: any
     // armed attempt is dropped and the interruption is no longer counted.
     cancelReconnect();
@@ -544,7 +565,7 @@ export async function createBaileysConnection(
     pendingQr = null;
     report(
       WhatsAppStatus.PAIRING_REQUIRED,
-      `${cause} (${statusCode ?? "unknown"}); a new pairing is needed`,
+      `${reason}; a new pairing is needed`,
     );
 
     let stage: FreshPairingStage = "flushing the pending save";
@@ -595,7 +616,7 @@ export async function createBaileysConnection(
         `${stage} failed (${describeFailure(error)}); retrying in ${Math.round(delayMs / 1000)}s`,
       );
 
-      armRetry(delayMs, () => void startFreshPairing(statusCode, cause));
+      armRetry(delayMs, () => void startFreshPairing(reason));
 
       return;
     }
@@ -637,6 +658,32 @@ export async function createBaileysConnection(
       return reconnectFailing()
         ? { attempt: RECONNECT_WARNING_AFTER_ATTEMPTS, maxAttempts: RECONNECT_WARNING_AFTER_ATTEMPTS, exhausted: true }
         : { attempt: reconnectAttempts, maxAttempts: RECONNECT_WARNING_AFTER_ATTEMPTS, exhausted: false };
+    },
+
+    /**
+     * The one path by which a PERSON discards the session.
+     *
+     * The automatic rules clear it only when WhatsApp says it is dead (401,
+     * 411). Everything else is retried, which is right for an outage but leaves
+     * no way out of a session that is broken in a way WhatsApp does not name —
+     * except this one, on an administrator's explicit request.
+     *
+     * The current socket is retired first (generation advanced, then ended), so
+     * its close event cannot start a reconnect of its own beside the pairing
+     * socket. `logout()` is still not called: the device stays listed on the
+     * phone until somebody removes it there, which is harmless, while a logout
+     * on a half-open socket can hang.
+     */
+    async resetPairing(): Promise<void> {
+      if (shuttingDown) {
+        return;
+      }
+
+      generation += 1;
+      socket?.end(undefined);
+      socket = null;
+
+      await startFreshPairing("an administrator asked for a new pairing");
     },
 
     async sendDocument(request: SendDocumentRequest): Promise<void> {
