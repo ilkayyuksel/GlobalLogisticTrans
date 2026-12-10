@@ -30,6 +30,11 @@ describe("deciding what a closed socket means", () => {
       ["a closed stream", DisconnectCode.CONNECTION_CLOSED],
       ["a timeout", DisconnectCode.TIMED_OUT],
       ["a WhatsApp outage", DisconnectCode.UNAVAILABLE_SERVICE],
+      /*
+       * Baileys' fallback for any stream error it does not recognise — it
+       * deleted a valid session every few minutes in production (December 2026).
+       */
+      ["an unnamed stream error (Baileys' 500)", DisconnectCode.BAD_SESSION],
     ])("reconnects after %s", (_name, code) => {
       expect(decideAfterClose(code)).toBe(CloseAction.RECONNECT);
     });
@@ -69,13 +74,12 @@ describe("deciding what a closed socket means", () => {
   describe("the only reasons that demand a new pairing", () => {
     it.each([
       ["the phone unlinked this device", DisconnectCode.LOGGED_OUT],
-      ["the stored session no longer decrypts", DisconnectCode.BAD_SESSION],
       ["the account moved multi-device", DisconnectCode.MULTIDEVICE_MISMATCH],
     ])("requires pairing when %s", (_name, code) => {
       expect(decideAfterClose(code)).toBe(CloseAction.PAIRING_REQUIRED);
     });
 
-    /** Exactly three, and no more. Everything else keeps the session. */
+    /** Exactly two, and no more. Everything else keeps the session. */
     it("demands pairing for no other code", () => {
       const demanding = [
         DisconnectCode.LOGGED_OUT,
@@ -92,7 +96,6 @@ describe("deciding what a closed socket means", () => {
       expect(demanding).toEqual([
         DisconnectCode.LOGGED_OUT,
         DisconnectCode.MULTIDEVICE_MISMATCH,
-        DisconnectCode.BAD_SESSION,
       ]);
     });
   });
@@ -143,7 +146,7 @@ describe("deciding what a closed socket means", () => {
      */
     it.each([
       ["the phone unlinked this device", DisconnectCode.LOGGED_OUT],
-      ["the stored session no longer decrypts", DisconnectCode.BAD_SESSION],
+      ["the account moved multi-device", DisconnectCode.MULTIDEVICE_MISMATCH],
     ])("still demands pairing when %s", (_name, code) => {
       expect(decideAfterClose(code, { qrOffered: true })).toBe(
         CloseAction.PAIRING_REQUIRED,

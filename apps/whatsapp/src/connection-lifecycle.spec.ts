@@ -227,7 +227,7 @@ describe("the WhatsApp connection lifecycle", () => {
   describe("a session WhatsApp has invalidated", () => {
     it.each([
       ["the phone unlinked the device", DisconnectCode.LOGGED_OUT],
-      ["the session no longer decrypts", DisconnectCode.BAD_SESSION],
+      ["the account moved multi-device", DisconnectCode.MULTIDEVICE_MISMATCH],
     ])("clears the credentials and asks for a new pairing after %s", async (
       _name,
       code,
@@ -796,6 +796,40 @@ describe("the WhatsApp connection lifecycle", () => {
       expect(await readdir(directory)).toContain("creds.json");
       // Exactly one retry armed, and the session left alone.
       expect(scheduler.active()).toBe(1);
+    });
+
+    /*
+     * The production case (December 2026): WhatsApp ended the stream with an
+     * error Baileys does not name, Baileys called it 500, and the service
+     * deleted the session. Now it reconnects — and says which error it was.
+     */
+    it("names Baileys' reason beside the code, and keeps the session through an unnamed stream error", async () => {
+      sockets[0].emitCredsUpdate();
+      connect();
+      sockets[0].emitConnectionUpdate({
+        connection: "close",
+        lastDisconnect: {
+          error: { message: "Stream Errored (unknown)", output: { statusCode: 500 } },
+        },
+      });
+
+      expect(connection.status()).toBe(WhatsAppStatus.DISCONNECTED);
+      expect(connection.statusDetail()).toContain("(500: Stream Errored (unknown))");
+      await waitUntil(() => auth.writes() > 0, "the session to be written");
+      expect(await readdir(directory)).toContain("creds.json");
+      expect(scheduler.active()).toBe(1);
+    });
+
+    /** A network error's message can carry an address, so it is not published. */
+    it("publishes no message for a plain network error", () => {
+      connect();
+      sockets[0].emitConnectionUpdate({
+        connection: "close",
+        lastDisconnect: { error: new Error("connect ECONNREFUSED 10.0.0.7:443") },
+      });
+
+      expect(connection.statusDetail()).toContain("(network)");
+      expect(connection.statusDetail()).not.toContain("10.0.0.7");
     });
 
     it("follows the ladder: the latest close and delay", () => {

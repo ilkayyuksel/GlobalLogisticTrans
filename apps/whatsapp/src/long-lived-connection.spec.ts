@@ -25,7 +25,8 @@ import {
  *
  * Now five failures only turn the status into a warning (ERROR); reconnecting
  * continues at the capped delay and the session stays on disk. Only WhatsApp
- * saying the credentials are dead (401, 500, 411) leads to a new pairing.
+ * saying the credentials are dead (401, 411) leads to a new pairing. 500 is
+ * Baileys' fallback for an unnamed stream error, not a verdict on the session.
  *
  * Synthetic sockets and a temporary directory only — never a real account.
  */
@@ -40,6 +41,7 @@ const TEMPORARY_CLOSES: readonly (number | null)[] = [
   DisconnectCode.TIMED_OUT,
   DisconnectCode.CONNECTION_CLOSED,
   DisconnectCode.CONNECTION_REPLACED,
+  DisconnectCode.BAD_SESSION,
   DisconnectCode.UNAVAILABLE_SERVICE,
   999,
 ];
@@ -201,7 +203,7 @@ describe("a long-lived WhatsApp connection", () => {
     expect(scheduler.pending[scheduler.pending.length - 1].delayMs).toBe(1_000);
   });
 
-  it.each([DisconnectCode.LOGGED_OUT, DisconnectCode.BAD_SESSION, DisconnectCode.MULTIDEVICE_MISMATCH])(
+  it.each([DisconnectCode.LOGGED_OUT, DisconnectCode.MULTIDEVICE_MISMATCH])(
     "8. a definitive logout (%i): reconnecting stops, the dead session is cleared, and a QR appears by itself",
     async (code) => {
       await connectedWithSession();

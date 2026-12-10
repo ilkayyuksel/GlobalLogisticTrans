@@ -11,6 +11,8 @@ import { createWhatsAppServer } from "./server";
  * WhatsApp before listening could never be paired at all.
  */
 async function main(): Promise<void> {
+  silenceSignalSessionDumps();
+
   const config = readConfig();
 
   const connection = await createBaileysConnection(config.sessionDirectory, {
@@ -73,6 +75,23 @@ async function main(): Promise<void> {
         });
     });
   }
+}
+
+/**
+ * libsignal — the encryption library underneath Baileys — prints every Signal
+ * session it opens, closes or migrates with `console.info` and `console.warn`:
+ * the whole SessionEntry, PRIVATE ratchet and root keys included. In a container
+ * that is `docker logs`, readable by anyone with access to the Docker daemon
+ * (found in production, December 2026: "Closing session: SessionEntry {…}").
+ *
+ * This service never writes through `console` — its own lines go through
+ * `log()` — so those two channels carry nothing of ours and are switched off.
+ * `console.error` stays: libsignal's errors are a sentence and a stack, never
+ * a key, and a decryption failure must remain visible.
+ */
+function silenceSignalSessionDumps(): void {
+  console.info = () => undefined;
+  console.warn = () => undefined;
 }
 
 function log(message: string): void {

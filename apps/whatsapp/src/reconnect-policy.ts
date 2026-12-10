@@ -46,7 +46,12 @@ export const DisconnectCode = {
   CONNECTION_CLOSED: 428,
   /** 440 — another connection took over this session. */
   CONNECTION_REPLACED: 440,
-  /** 500 — the stored credentials no longer decrypt. */
+  /**
+   * 500 — Baileys calls it `badSession`, but it is its FALLBACK: every stream
+   * error whose reason it does not recognise, and every `failure` node without
+   * a reason, closes with 500 (`getErrorCodeFromStreamError`). It says nothing
+   * about the stored credentials, so it reconnects like any other drop.
+   */
   BAD_SESSION: 500,
   /** 503 — WhatsApp is unavailable. Theirs, not ours. */
   UNAVAILABLE_SERVICE: 503,
@@ -102,10 +107,15 @@ export type CloseAction = (typeof CloseAction)[keyof typeof CloseAction];
  *
  * Each one is WhatsApp telling us the credentials will not work again — not an
  * inference from the socket having closed. Nothing else clears the session.
+ *
+ * 500 used to be here (December 2026). In production WhatsApp ended the stream
+ * with an error Baileys does not name, Baileys reported it as 500, and the
+ * service deleted a perfectly valid session every few minutes — so somebody
+ * had to scan a new QR each time. A genuinely dead session is announced as 401
+ * (the phone unlinked the device), which still clears it.
  */
 const PAIRING_CODES: readonly number[] = [
   DisconnectCode.LOGGED_OUT,
-  DisconnectCode.BAD_SESSION,
   DisconnectCode.MULTIDEVICE_MISMATCH,
 ];
 

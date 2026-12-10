@@ -319,9 +319,13 @@ morning, so the service does not:
   stays on disk. An earlier rule (December 2026) cleared the session and forced
   a new QR after the fifth failure; five attempts span under a minute, so every
   longer outage cost a valid pairing, and it was withdrawn;
-- exactly three codes clear the session — the phone unlinking the device, a
-  session that no longer decrypts, and a multi-device mismatch. Each is WhatsApp
-  stating the credentials are dead;
+- exactly two codes clear the session — the phone unlinking the device (401)
+  and a multi-device mismatch (411). Each is WhatsApp stating the credentials
+  are dead. 500 is NOT one of them (December 2026): Baileys names it
+  `badSession`, but it is its fallback for any stream error it does not
+  recognise, and treating it as dead deleted a valid session every few minutes
+  in production. It reconnects like any other drop, and the status detail
+  carries Baileys' own reason beside the code (`500: Stream Errored (…)`);
 - a blocked account is reported as an error rather than as a pairing problem,
   because re-pairing would not help either.
 
@@ -334,6 +338,12 @@ Credential writes are serialised onto a single chain and awaited during
 shutdown. A fire-and-forget save can interleave with the next one and leave a
 half-written file, or be lost entirely to process exit — either way the next
 start finds credentials it cannot load.
+
+libsignal, the encryption library underneath Baileys, prints every Signal
+session it opens or closes — private keys included — through `console.info`
+and `console.warn`. The service writes its own lines through stdout directly
+and switches those two channels off at start-up, so no key material reaches
+`docker logs`.
 
 A QR code is offered only while the status is PAIRING_REQUIRED. A transient
 disconnect reports DISCONNECTED and returns no QR at all.

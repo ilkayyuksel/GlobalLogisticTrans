@@ -327,7 +327,9 @@ export async function createBaileysConnection(
       }
 
       if (update.connection === "close") {
-        handleClose(statusCodeOf(update.lastDisconnect?.error));
+        const error = update.lastDisconnect?.error;
+
+        handleClose(statusCodeOf(error), closeLabelOf(error));
       }
     });
   }
@@ -362,7 +364,7 @@ export async function createBaileysConnection(
    * What a dropped socket means — decided by `decideAfterClose`, never by the
    * mere fact that the socket closed.
    */
-  function handleClose(statusCode: number | null): void {
+  function handleClose(statusCode: number | null, closeLabel: string): void {
     // Read before anything resets it: a code still on offer is what marks this
     // socket as one that reached pairing and ran out of QR refs.
     const qrOffered = pendingQr !== null;
@@ -407,7 +409,7 @@ export async function createBaileysConnection(
 
       case CloseAction.RECONNECT:
       default:
-        scheduleReconnect(statusCode);
+        scheduleReconnect(closeLabel);
     }
   }
 
@@ -436,7 +438,7 @@ export async function createBaileysConnection(
     }, delayMs);
   }
 
-  function scheduleReconnect(statusCode: number | null): void {
+  function scheduleReconnect(closeLabel: string): void {
     /*
      * A socket opened only to obtain a QR is not a reconnect: there is no
      * session to recover. Its drop retries on the backoff, stays
@@ -447,7 +449,7 @@ export async function createBaileysConnection(
 
       report(
         WhatsAppStatus.PAIRING_REQUIRED,
-        `the pairing connection dropped (${statusCode ?? "network"}); a new QR code in ${Math.round(delayMs / 1000)}s`,
+        `the pairing connection dropped (${closeLabel}); a new QR code in ${Math.round(delayMs / 1000)}s`,
       );
       armRetry(delayMs, open);
 
@@ -457,7 +459,6 @@ export async function createBaileysConnection(
     reconnectAttempts += 1;
 
     const delayMs = nextBackoffMs();
-    const code = statusCode ?? "network";
     const seconds = Math.round(delayMs / 1000);
 
     /*
@@ -471,12 +472,12 @@ export async function createBaileysConnection(
     if (reconnectFailing()) {
       report(
         WhatsAppStatus.ERROR,
-        `${reconnectAttempts - 1} reconnect attempts failed (${code}); the session is kept — attempt ${reconnectAttempts} in ${seconds}s`,
+        `${reconnectAttempts - 1} reconnect attempts failed (${closeLabel}); the session is kept — attempt ${reconnectAttempts} in ${seconds}s`,
       );
     } else {
       report(
         WhatsAppStatus.DISCONNECTED,
-        `the connection dropped (${code}); reconnect attempt ${reconnectAttempts}/${RECONNECT_WARNING_AFTER_ATTEMPTS} in ${seconds}s`,
+        `the connection dropped (${closeLabel}); reconnect attempt ${reconnectAttempts}/${RECONNECT_WARNING_AFTER_ATTEMPTS} in ${seconds}s`,
       );
     }
 
@@ -721,6 +722,36 @@ async function latestWaWebVersion(baileys: Baileys): Promise<WaWebVersion | null
   const { version } = await baileys.fetchLatestWaWebVersion();
 
   return version;
+}
+
+/** The longest close reason passed on; Baileys' own reasons are a few words. */
+const MAX_CLOSE_REASON_LENGTH = 80;
+
+/**
+ * The close as an operator should read it: the code, and Baileys' own reason
+ * beside it — e.g. `500: Stream Errored (xml-not-well-formed)`.
+ *
+ * The code alone hid the cause: Baileys reports every stream error it does not
+ * recognise as 500, and only the reason says which one WhatsApp sent. Its
+ * reason is taken only from a Boom error (one carrying a status code), whose
+ * messages Baileys writes itself; a plain network error contributes nothing
+ * but "network", because its message can carry an address. Characters outside
+ * a short safe set are dropped, since the line is published on `/pairing`.
+ */
+function closeLabelOf(error: unknown): string {
+  const statusCode = statusCodeOf(error);
+
+  if (statusCode === null) {
+    return "network";
+  }
+
+  const message = (error as { message?: unknown }).message;
+  const reason =
+    typeof message === "string"
+      ? message.replace(/[^A-Za-z0-9 ()_:.-]/g, "").trim().slice(0, MAX_CLOSE_REASON_LENGTH)
+      : "";
+
+  return reason === "" ? String(statusCode) : `${statusCode}: ${reason}`;
 }
 
 /** The disconnect code Baileys wraps in a Boom error, when there is one. */
