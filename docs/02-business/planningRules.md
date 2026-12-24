@@ -400,6 +400,21 @@ Trip becomes available for reporting.
 
 ---
 
+# Copy Trip to another day
+
+A Trip can be copied to another day, whatever its status, unless it is deleted.
+
+The copy is the same transport order planned again: the order's own data, its
+planned times and its PDF. It is a new Trip in every other respect — open,
+without vehicle or driver, without price, properties, payment, notes, waiting
+time, cost confirmations or combination. It is priced when it is finished.
+
+The original Trip never changes.
+
+The same booking and container cannot be planned twice for one day.
+
+---
+
 # Delete Trip
 
 Deleting a trip means:

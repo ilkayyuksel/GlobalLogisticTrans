@@ -28,6 +28,7 @@ import {
   updateTrip,
 } from "@/lib/api/trips";
 import { useTranslation } from "@/lib/i18n/language-provider";
+import { rememberChangedTrip } from "@/lib/ritten/changed-trips";
 import type {
   ChangeableTripStatus,
   PricingSnapshot,
@@ -133,6 +134,8 @@ function TripDetailView({
 
       try {
         const result = await operation();
+        // The Ritten list marks its row when the operator goes back to it.
+        rememberChangedTrip(trip.id);
         setFeedback({ tone: "success", message: successMessage });
         onSuccess(result);
       } catch (caught: unknown) {
@@ -141,7 +144,7 @@ function TripDetailView({
         setIsBusy(false);
       }
     },
-    [onChanged],
+    [onChanged, trip.id],
   );
 
   const handleChangeStatus = useCallback(
@@ -160,6 +163,7 @@ function TripDetailView({
       // Not wrapped in runAction: the form shows its own validation errors, so
       // the rejection has to reach it rather than becoming a page-level notice.
       await updateTrip(trip.id, payload);
+      rememberChangedTrip(trip.id);
       setIsEditing(false);
       setFeedback({ tone: "success", message: t("tripDetail.feedback.updated") });
       onChanged();

@@ -24,6 +24,7 @@ import { MarkTripsUnpaidDto } from "./dto/mark-trips-unpaid.dto";
 import { ChangeTripStatusDto } from "./dto/change-trip-status.dto";
 import { CompleteTripsDto } from "./dto/complete-trips.dto";
 import { MarkTripsLooseDto } from "./dto/mark-trips-loose.dto";
+import { CopyTripDto } from "./dto/copy-trip.dto";
 import { CreateTripDto } from "./dto/create-trip.dto";
 import { ListTripsQueryDto } from "./dto/list-trips-query.dto";
 import { RemoveTripFromGroupDto } from "./dto/remove-trip-from-group.dto";
@@ -127,6 +128,32 @@ export class TripController {
   })
   create(@Body() dto: CreateTripDto): Promise<TripResponseDto> {
     return this.tripService.create(dto);
+  }
+
+  /**
+   * A sub-resource, because the request creates a Trip from another one. The
+   * body names a day only; what is copied is the service's decision.
+   */
+  @Post(":id/copies")
+  @ApiOperation({
+    summary: "Copy a Trip to another date",
+    description:
+      "Creates a new OPEN Trip on planningDate with the source's transport order: booking, container, container type, direction, terminal, destination, times and the SAME PDF document, which is referenced and neither stored nor imported again. Not copied: vehicle, driver, status, group, payment, LOSRIT, TAR-nummer, notes, waiting time, Custom Properties, Cost Confirmations, history and every price; the new Trip is priced by the ordinary rule when it closes. The source is not changed.",
+  })
+  @ApiCreatedResponse({ type: TripResponseDto })
+  @ApiBadRequestResponse({
+    description: "The date is missing or invalid, or is the date the source is already planned on.",
+  })
+  @ApiNotFoundResponse({ description: "No Trip with that id." })
+  @ApiConflictResponse({
+    description:
+      "The same booking and container already exists on that date, or the source is DELETED. Nothing was created.",
+  })
+  copy(
+    @Param() params: TripIdParamDto,
+    @Body() dto: CopyTripDto,
+  ): Promise<TripResponseDto> {
+    return this.tripService.copy(params.id, dto);
   }
 
   @Patch(":id")

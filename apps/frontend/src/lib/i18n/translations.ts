@@ -754,6 +754,19 @@ const nl = {
   "ritten.reopen.title": "Rit heropenen?",
   "ritten.reopen.description":
     "Deze rit wordt opnieuw geopend en verschijnt weer als open in de planning.",
+  "ritten.copyTrip.open": "Kopieer naar andere dag",
+  "ritten.copyTrip.title": "Rit kopiëren naar een andere dag",
+  "ritten.copyTrip.description":
+    "Er wordt een nieuwe rit gemaakt met dezelfde transportgegevens, tijden en PDF. De oorspronkelijke rit verandert niet.",
+  "ritten.copyTrip.consequence":
+    "Niet overgenomen: voertuig en chauffeur, status, betaling, groep, TAR-nummer, opmerkingen, custom waarden, wachttijd, CC's en prijzen. De kopie begint als een open rit en krijgt haar eigen prijs bij het afwerken.",
+  "ritten.copyTrip.date": "Nieuwe datum",
+  "ritten.copyTrip.times": "Tijdstippen",
+  "ritten.copyTrip.sameDate": "Kies een andere datum dan die van deze rit.",
+  "ritten.copyTrip.confirm": "Rit kopiëren",
+  "ritten.copyTrip.done": "Rit gekopieerd naar {date}",
+  "ritten.copyTrip.doneElsewhere":
+    "Rit gekopieerd naar {date}. Die dag valt buiten de periode die je nu bekijkt.",
   "ritten.delete.title": "Rit verwijderen?",
   "ritten.delete.description": "Deze rit wordt verwijderd uit de planning.",
   "ritten.delete.consequence":
@@ -2093,6 +2106,19 @@ const tr: Translations = {
   "ritten.reopen.title": "Sefer yeniden açılsın mı?",
   "ritten.reopen.description":
     "Bu sefer yeniden açılır ve planlamada tekrar açık olarak görünür.",
+  "ritten.copyTrip.open": "Başka güne kopyala",
+  "ritten.copyTrip.title": "Seferi başka bir güne kopyala",
+  "ritten.copyTrip.description":
+    "Aynı taşıma bilgileri, saatler ve PDF ile yeni bir sefer oluşturulur. Asıl sefer değişmez.",
+  "ritten.copyTrip.consequence":
+    "Aktarılmayanlar: araç ve şoför, durum, ödeme, grup, TAR numarası, notlar, özel değerler, bekleme süresi, CC'ler ve fiyatlar. Kopya açık bir sefer olarak başlar ve tamamlandığında kendi fiyatını alır.",
+  "ritten.copyTrip.date": "Yeni tarih",
+  "ritten.copyTrip.times": "Saatler",
+  "ritten.copyTrip.sameDate": "Bu seferin tarihinden farklı bir tarih seçin.",
+  "ritten.copyTrip.confirm": "Seferi kopyala",
+  "ritten.copyTrip.done": "Sefer {date} tarihine kopyalandı",
+  "ritten.copyTrip.doneElsewhere":
+    "Sefer {date} tarihine kopyalandı. Bu gün, şu an görüntülediğiniz dönemin dışında.",
   "ritten.delete.title": "Sefer silinsin mi?",
   "ritten.delete.description": "Bu sefer planlamadan kaldırılır.",
   "ritten.delete.consequence":

@@ -314,6 +314,9 @@ cross for Verwijderen and an arrow to the upper right for Versturen. An icon is
 never the only explanation: every one carries its word as a tooltip (`title`)
 and inside its accessible name (`aria-label`).
 
+"Kopieer naar andere dag" is one of these icons. It opens a dialog that asks for
+the new date, because a copy cannot be made without one.
+
 The lifecycle action is the ONLY control in its column.
 
 No edit button, no "more", no second menu under another name. Editing a
@@ -824,6 +827,18 @@ Fade
 Slide
 
 Opacity
+
+A Ritten row that was just changed carries a soft orange wash that fades in
+four seconds (`--color-trip-changed`, `useTripHighlights`). Only a change the
+backend confirmed starts it: never a refresh, a dialog or a refused edit. With
+`prefers-reduced-motion` the wash stands still and then disappears.
+
+Custom Properties are saved one by one while their dialog stays open. The row is
+then marked once, after the dialog has closed and the list has been refetched.
+
+Assigning a vehicle moves the row to that vehicle's group, so the page then
+scrolls to it once, and only when it is not already fully visible. No other
+action scrolls.
 
 Avoid:
 

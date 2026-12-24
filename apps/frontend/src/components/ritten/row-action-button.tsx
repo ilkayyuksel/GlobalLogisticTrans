@@ -133,6 +133,16 @@ export function EditIcon() {
   );
 }
 
+/** Two sheets, one behind the other: the same Trip, once more. */
+export function CopyTripIcon() {
+  return (
+    <ActionIcon>
+      <rect x="7.5" y="7" width="9" height="10" rx="1.5" />
+      <path d="M4.5 13.5h-1V4.5A1.5 1.5 0 0 1 5 3h7.5v1" />
+    </ActionIcon>
+  );
+}
+
 /**
  * A calculator: the price worked out again. Deliberately not an arrow — the
  * turning arrow beside it already means Heropenen.

@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 
 import { combinationPalette } from "@/lib/ritten/combination";
 import { CombinationDialog } from "@/components/ritten/combination-dialog";
+import { CopyTripDialog } from "@/components/ritten/copy-trip-dialog";
 import { CustomPropertiesDialog } from "@/components/ritten/custom-properties-dialog";
 import { NotesDialog } from "@/components/ritten/notes-dialog";
 import { DateSection } from "@/components/ritten/date-section";
@@ -34,6 +35,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { useAsync } from "@/hooks/use-async";
 import { useDebounced } from "@/hooks/use-debounced";
 import { useResetOnChange } from "@/hooks/use-reset-on-change";
+import { useCustomPropertiesEditor } from "@/hooks/use-custom-properties-editor";
+import { useTripHighlights } from "@/hooks/use-trip-highlights";
 import { useUrlState } from "@/hooks/use-url-state";
 import { userFacingMessage } from "@/lib/api/client";
 import { listAllCustomProperties } from "@/lib/api/custom-properties";
@@ -56,6 +59,7 @@ import { canComplete, canReprice } from "@/lib/trip-actions";
 import {
   changeTripStatus,
   completeTrips,
+  copyTrip,
   createTrip,
   changeTripPayment,
   createTripGroup,
@@ -78,6 +82,7 @@ import type {
   BulkReprocessResult,
   TripReprocessResult,
 } from "@/lib/api/types";
+import { formatCalendarDate } from "@/lib/calendar/calendar-dates";
 import { downloadBlob } from "@/lib/download";
 import { useTranslation } from "@/lib/i18n/language-provider";
 import type { TranslationKey } from "@/lib/i18n/translations";
@@ -307,9 +312,9 @@ function RittenList() {
    */
   const [viewing, setViewing] = useState<ViewedDocument | null>(null);
   const [openCombinationId, setOpenCombinationId] = useState<string | null>(null);
-  const [customPropertiesTrip, setCustomPropertiesTrip] = useState<Trip | null>(null);
   const [notesTrip, setNotesTrip] = useState<Trip | null>(null);
   const [routeChoiceTrip, setRouteChoiceTrip] = useState<Trip | null>(null);
+  const [copyingTrip, setCopyingTrip] = useState<Trip | null>(null);
   const [isCreating, setIsCreating] = useState(false);
 
   const [busyTripId, setBusyTripId] = useState<string | null>(null);
@@ -395,6 +400,10 @@ function RittenList() {
     [view, query, page, pageSizeForView],
   );
 
+  // Every mutation below says which Trips it changed, after the backend
+  // confirmed it; nothing else marks a row.
+  const highlights = useTripHighlights(trips);
+
   const counts = useAsync(
     useCallback(
       (signal: AbortSignal) => getRittenCounts(query, signal),
@@ -402,6 +411,15 @@ function RittenList() {
     ),
     [query],
   );
+
+  // Refetched and marked when the dialog is gone: a mark behind it would fade
+  // unseen, however many properties are changed in the meantime.
+  const customPropertiesEditor = useCustomPropertiesEditor((tripId) => {
+    highlights.markAfterReload([tripId]);
+    trips.reload();
+    counts.reload();
+  });
+  const customPropertiesTrip = customPropertiesEditor.trip;
 
   /**
    * The vehicle picker, fetched once for the whole page.
@@ -471,7 +489,8 @@ function RittenList() {
    * recalculated breakdown for THAT Trip. So the row is patched from the
    * response and the list is left exactly as it is: the filter, the page, the
    * period, the selection and the operator's scroll position all survive, and
-   * no other row moves under their hands.
+   * no other row moves under their hands. Custom Properties are edited several
+   * at a time in a dialog, so there the list follows once, when it closes.
    *
    * Nothing here computes an amount. Every patch in this map came from the
    * backend.
@@ -585,12 +604,14 @@ function RittenList() {
    *
    * Both the list and the counters are refetched, because a status change moves
    * a Trip between them. The period and the filters are untouched, so the
-   * operator stays exactly where they were.
+   * operator stays exactly where they were — unless the change moves the row
+   * itself (`revealsRow`): then the list follows it to its new place.
    */
   async function runMutation(
     trip: Trip,
     operation: () => Promise<unknown>,
     successKey: TranslationKey,
+    revealsRow = false,
   ): Promise<void> {
     setBusyTripId(trip.id);
     setFeedback(null);
@@ -600,6 +621,7 @@ function RittenList() {
 
       trips.reload();
       counts.reload();
+      highlights.markAfterReload([trip.id], revealsRow ? trip.id : undefined);
       /*
        * The new prices arrive with the refetched list. A mutation can change
        * what a Trip costs — waiting time above all — and the amounts travel on
@@ -649,6 +671,7 @@ function RittenList() {
 
     try {
       patchRow(tripId, await updateTrip(tripId, payload));
+      highlights.mark([tripId]);
 
       setFeedback({ messageKey: "ritten.feedback.saved", isError: false });
     } catch (error: unknown) {
@@ -698,6 +721,18 @@ function RittenList() {
   const selectedVisibleTrips = visibleTrips.filter((trip) =>
     selectedTripIds.has(trip.id),
   );
+
+  /**
+   * The selected rows a bulk action is about to CHANGE. The backend answers
+   * with every named Trip, those it left alone included, so which ones move is
+   * read from the rows as shown — their row-local updates laid over them.
+   */
+  function selectedIdsWhere(changes: (trip: Trip) => boolean): string[] {
+    return sections
+      .flatMap((section) => section.trips)
+      .filter((trip) => selectedTripIds.has(trip.id) && changes(trip))
+      .map((trip) => trip.id);
+  }
 
   /*
    * Whether completing has anything to do.
@@ -761,6 +796,7 @@ function RittenList() {
 
     trips.reload();
     counts.reload();
+    highlights.markAfterReload(selectedIds);
     setSelectedTripIds(new Set());
     setFeedback({ messageKey: "ritten.group.created", isError: false });
   }
@@ -798,6 +834,7 @@ function RittenList() {
 
       trips.reload();
       counts.reload();
+      highlights.markAfterReload(selectedIdsWhere((trip) => !trip.isLooseTrip));
       setSelectedTripIds(new Set());
       setFeedback({ messageKey: "ritten.feedback.markedLoose", isError: false });
     } catch (error: unknown) {
@@ -825,6 +862,7 @@ function RittenList() {
 
     trips.reload();
     counts.reload();
+    highlights.markAfterReload(selectedIdsWhere((trip) => trip.isPaid));
     setSelectedTripIds(new Set());
     setFeedback({ messageKey: "ritten.feedback.markedUnpaid", isError: false });
   }
@@ -837,6 +875,7 @@ function RittenList() {
 
       trips.reload();
       counts.reload();
+      highlights.markAfterReload(selectedIdsWhere(canComplete));
       setSelectedTripIds(new Set());
       setFeedback({
         messageKey: "ritten.feedback.completed",
@@ -892,6 +931,11 @@ function RittenList() {
       const result = await run(selectedIds);
 
       trips.reload();
+      highlights.markAfterReload(
+        result.results
+          .filter((entry) => entry.outcome === "REPROCESSED")
+          .map((entry) => entry.tripId),
+      );
       setSelectedTripIds(new Set());
       setFeedback({
         messageKey: summaryKey,
@@ -936,6 +980,7 @@ function RittenList() {
       const snapshot = await reprocessTripPricing(trip.id);
 
       trips.reload();
+      highlights.markAfterReload([trip.id]);
       setFeedback({
         messageKey:
           snapshot.routeMatch?.method === "NOT_FOUND"
@@ -998,6 +1043,32 @@ function RittenList() {
     setFeedback({ messageKey: "ritten.feedback.deleted", isError: false });
   }
 
+  /**
+   * Creates the copy, and shows it where the operator already is.
+   *
+   * The list is refetched only when the chosen day is part of it, and the
+   * operator is never moved to another day: the message says where the copy is,
+   * and its row is marked when that day is opened.
+   */
+  async function copyToDate(trip: Trip, planningDate: string): Promise<void> {
+    const copy = await copyTrip(trip.id, planningDate);
+    const isInView =
+      planningDate >= periodStart(view, anchor) && planningDate <= periodEnd(view, anchor);
+
+    highlights.markWhenShown(copy.id);
+
+    if (isInView) {
+      trips.reload();
+      counts.reload();
+    }
+
+    setFeedback({
+      messageKey: isInView ? "ritten.copyTrip.done" : "ritten.copyTrip.doneElsewhere",
+      values: { date: formatCalendarDate(planningDate) ?? planningDate },
+      isError: false,
+    });
+  }
+
   const actions: RittenActions = {
     reprocessPricing: reprocessRowPricing,
     /**
@@ -1027,6 +1098,8 @@ function RittenList() {
         trip ?? ({ id: tripId } as Trip),
         () => updateTrip(tripId, payload),
         "ritten.feedback.saved",
+        // A truck — and with it its driver — moves the row to that truck's group.
+        Boolean(payload.vehicleId),
       );
     },
     changeStatus: async (trip, status: ChangeableTripStatus) => {
@@ -1065,6 +1138,7 @@ function RittenList() {
 
       try {
         patchRow(trip.id, await changeTripPayment(trip.id, isPaid));
+        highlights.mark([trip.id]);
 
         setFeedback({
           messageKey: isPaid
@@ -1191,6 +1265,7 @@ function RittenList() {
         tripId,
         await saveTripPricingOverride(tripId, componentCode, amount),
       );
+      highlights.mark([tripId]);
     },
     resetPricingOverride: async (
       tripId: string,
@@ -1200,6 +1275,7 @@ function RittenList() {
         tripId,
         await resetTripPricingOverride(tripId, componentCode),
       );
+      highlights.mark([tripId]);
     },
     removeLosrit: (trip) =>
       runMutation(
@@ -1208,9 +1284,10 @@ function RittenList() {
         "ritten.feedback.losritRemoved",
       ),
     openCombination: setOpenCombinationId,
-    openCustomProperties: setCustomPropertiesTrip,
+    openCustomProperties: customPropertiesEditor.open,
     openNotes: setNotesTrip,
     openRouteChoice: setRouteChoiceTrip,
+    openCopy: setCopyingTrip,
   };
 
   /*
@@ -1407,6 +1484,7 @@ function RittenList() {
                   vehicles={vehicles.data ? vehicles.data.items : []}
                   busyTripId={busyTripId}
                   selectedTripIds={selectedTripIds}
+                  highlightRuns={highlights.runs}
                   onToggleSelection={toggleSelection}
                   onToggleAll={toggleMany}
                   showPricing={showPricing}
@@ -1500,6 +1578,14 @@ function RittenList() {
         </ConfirmDialog>
       ) : null}
 
+      {copyingTrip ? (
+        <CopyTripDialog
+          trip={copyingTrip}
+          onCopy={(planningDate) => copyToDate(copyingTrip, planningDate)}
+          onClose={() => setCopyingTrip(null)}
+        />
+      ) : null}
+
       {openCombinationId ? (
         <CombinationDialog
           tripGroupId={openCombinationId}
@@ -1535,15 +1621,14 @@ function RittenList() {
           /*
            * The row is patched from what the backend answered — the recalculated
            * pricing from the write, and the assignments the dialog re-read in
-           * the backend's own display order. Neither is computed here, and the
-           * list is not refetched: assigning a property cannot move a row, and
-           * a refetch would move every other one instead.
+           * the backend's own display order. Neither is computed here. The list
+           * itself is refetched once, when the dialog closes on a change.
            *
            * `pricing` is applied even when it is null: a recalculation that
            * could not price the Trip means the amounts on screen are no longer
            * current, and an empty column is honest where a stale total is not.
            */
-          onChanged={({ pricing, assigned }) =>
+          onChanged={({ pricing, assigned }) => {
             patchRow(customPropertiesTrip.id, {
               pricing,
               customProperties: assigned.map((assignment) => ({
@@ -1551,9 +1636,10 @@ function RittenList() {
                 name: assignment.customProperty.name,
                 isActive: assignment.customProperty.isActive,
               })),
-            })
-          }
-          onClose={() => setCustomPropertiesTrip(null)}
+            });
+            customPropertiesEditor.recordChange(customPropertiesTrip.id);
+          }}
+          onClose={customPropertiesEditor.close}
         />
       ) : null}
 
@@ -1579,6 +1665,7 @@ function RittenList() {
           onChosen={() => {
             setRouteChoiceTrip(null);
             trips.reload();
+            highlights.markAfterReload([routeChoiceTrip.id]);
             setFeedback({ messageKey: "ritten.feedback.routeChosen", isError: false });
           }}
           onClose={() => setRouteChoiceTrip(null)}

@@ -179,6 +179,24 @@ export function createTrip(
 }
 
 /**
+ * Copies a Trip to another day and answers with the NEW Trip.
+ *
+ * Only the day is sent: what the copy takes over is the backend's decision, and
+ * so is whether that day is free (409, with the reason).
+ */
+export function copyTrip(
+  tripId: string,
+  planningDate: string,
+  signal?: AbortSignal,
+): Promise<Trip> {
+  return request<Trip>(`${TRIPS_PATH}/${tripId}/copies`, {
+    method: "POST",
+    body: { planningDate },
+    signal,
+  });
+}
+
+/**
  * The Trip fields the backend accepts as manual edits.
  *
  * Exactly `UpdateTripDto`, no more: the backend runs its validation with

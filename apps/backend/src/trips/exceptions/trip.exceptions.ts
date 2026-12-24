@@ -232,3 +232,52 @@ export class DeletedTripCannotBeLooseException extends ConflictException {
     );
   }
 }
+
+/**
+ * A copy would duplicate an existing Trip: the same booking and container on
+ * the chosen day, or ordered for that day originally. In Dutch, like
+ * `DuplicateTripOnEditException`: the operator reads it in the copy dialog.
+ *
+ * `heldOn` is the day the Trip in the way is planned on now, given when that is
+ * another day — otherwise the operator would look for it and not find it.
+ */
+export class DuplicateTripOnCopyException extends ConflictException {
+  constructor(
+    bookingNumber: string | null,
+    containerNumber: string | null,
+    targetDate: string,
+    heldOn: string | null = null,
+  ) {
+    const booking =
+      bookingNumber === null ? "zonder boekingsnummer" : `met boekingsnummer ${bookingNumber}`;
+    const container =
+      containerNumber === null ? "zonder containernummer" : `met container ${containerNumber}`;
+    const where =
+      heldOn === null
+        ? `op ${toDutchDate(targetDate)}`
+        : `die oorspronkelijk voor ${toDutchDate(targetDate)} gepland was (nu op ${toDutchDate(heldOn)})`;
+
+    super(
+      `Er bestaat al een rit ${booking} en ${container} ${where}. De rit is niet gekopieerd.`,
+    );
+  }
+}
+
+/** Copying is to ANOTHER day; the source already is the Trip on this one. */
+export class CopyToSameDateException extends BadRequestException {
+  constructor() {
+    super("Kies een andere datum dan die van de oorspronkelijke rit. De rit is niet gekopieerd.");
+  }
+}
+
+/** A DELETED Trip is out of the planning until it is restored. */
+export class DeletedTripCannotBeCopiedException extends ConflictException {
+  constructor() {
+    super("Een verwijderde rit kan niet gekopieerd worden.");
+  }
+}
+
+/** `2026-12-29` → `29/12/2026`, as the Ritten list writes a date. */
+function toDutchDate(isoDate: string): string {
+  return isoDate.split("-").reverse().join("/");
+}

@@ -12,9 +12,14 @@ import type { JWTPayload, JWTVerifyGetKey } from "jose";
  *
  * `new Function` is what keeps the import an import: both TypeScript and
  * ts-jest rewrite a literal `import(...)` into `require(...)`, and a function
- * body is opaque to both. This is the same technique, for the same reason, as
- * `apps/parser/src/text/extract.ts` — deliberately the same shape so the next
- * person meets one pattern rather than two.
+ * body is opaque to both. The parser no longer needs this: it compiles with
+ * `module: node16`, which keeps a literal import. This backend does not.
+ *
+ * ── AT MOST TWO SPEC FILES MAY LOAD IT FOR REAL ─────────────────────────────
+ * From the third use on, V8 hands out a cached compilation that is still linked
+ * to an earlier test file, and Jest refuses that import as "after the Jest
+ * environment has been torn down". Two specs load it today; a third in the same
+ * worker would fail. It cannot happen outside Jest.
  *
  * The module is fetched once and reused; `import()` caches, and the promise is
  * held so concurrent requests share a single load.

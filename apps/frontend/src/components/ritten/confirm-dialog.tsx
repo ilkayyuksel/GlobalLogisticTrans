@@ -35,6 +35,7 @@ export function ConfirmDialog({
   consequenceKey,
   confirmKey,
   tone = "primary",
+  isConfirmDisabled = false,
   children,
   onConfirm,
   onClose,
@@ -46,6 +47,8 @@ export function ConfirmDialog({
   confirmKey: TranslationKey;
   /** `danger` for an action that removes something. */
   tone?: "primary" | "danger";
+  /** While something the action needs has not been filled in yet. */
+  isConfirmDisabled?: boolean;
   /** What the action is about — the record, named. */
   children?: React.ReactNode;
   /** Resolves once the backend accepted it AND the list was refetched. */
@@ -108,7 +111,7 @@ export function ConfirmDialog({
           <button
             type="button"
             onClick={() => void confirm()}
-            disabled={isRunning}
+            disabled={isRunning || isConfirmDisabled}
             className={[
               "rounded-md px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50",
               tone === "danger"

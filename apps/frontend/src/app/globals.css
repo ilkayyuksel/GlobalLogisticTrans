@@ -140,3 +140,50 @@ body {
     rgb(30 58 138) 100%
   );
 }
+
+/**
+ * A Ritten row that was just changed: a soft orange that fades to whatever the
+ * row's own background is. There is no `to` step for that reason — a finished
+ * or selected row returns to its own colour, not to white.
+ *
+ * Two names for one animation: a browser restarts an animation only when its
+ * NAME changes, and a row changed again while fading must start over. The time
+ * is HIGHLIGHT_DURATION_MS in `use-trip-highlights.ts`; change them together.
+ */
+:root {
+  --color-trip-changed: 251 146 60; /* #FB923C */
+}
+
+@keyframes trip-changed-odd {
+  0%,
+  15% {
+    background-color: rgb(var(--color-trip-changed) / 0.4);
+  }
+}
+
+@keyframes trip-changed-even {
+  0%,
+  15% {
+    background-color: rgb(var(--color-trip-changed) / 0.4);
+  }
+}
+
+.trip-changed-odd {
+  animation: trip-changed-odd 4s ease-out;
+}
+
+.trip-changed-even {
+  animation: trip-changed-even 4s ease-out;
+}
+
+/* No movement: the same mark, still, for the same four seconds. Hover is named
+   because the pointer is usually on the very row that was changed. */
+@media (prefers-reduced-motion: reduce) {
+  tr.trip-changed-odd,
+  tr.trip-changed-odd:hover,
+  tr.trip-changed-even,
+  tr.trip-changed-even:hover {
+    animation: none;
+    background-color: rgb(var(--color-trip-changed) / 0.25);
+  }
+}

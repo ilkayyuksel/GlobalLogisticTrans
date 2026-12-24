@@ -7,6 +7,7 @@ import type { WhatsAppStatus } from "@/lib/api/whatsapp";
 import {
   BusyIcon,
   CompleteIcon,
+  CopyTripIcon,
   DeleteIcon,
   RecalculateIcon,
   ReopenIcon,
@@ -14,7 +15,7 @@ import {
 } from "./row-action-button";
 import { SendPdfButton } from "./send-pdf-button";
 import { useTranslation } from "@/lib/i18n/language-provider";
-import { STATUS_LABEL_KEYS, type RittenActions } from "@/lib/ritten/row-actions";
+import { STATUS_LABEL_KEYS, canEdit, type RittenActions } from "@/lib/ritten/row-actions";
 import { canDelete, canReprice, primaryRowAction } from "@/lib/trip-actions";
 
 /**
@@ -53,6 +54,9 @@ import { canDelete, canReprice, primaryRowAction } from "@/lib/trip-actions";
  * PRIJS OPNIEUW BEREKENEN sits beside them on a finished Trip (owner, October
  * 2026): the price made current again without reopening and closing the Trip.
  * It never confirms — it writes only the price, and the row shows the result.
+ *
+ * KOPIEER NAAR ANDERE DAG (owner, December 2026) opens its dialog, where the day
+ * is chosen. It leaves this Trip alone, so it is offered whatever its status.
  *
  * AND NOTHING ELSE BELONGS HERE. No edit button, no "more", no second menu by
  * another name. Editing a Trip's less common fields is the Trip detail page's
@@ -158,6 +162,18 @@ export function RowLifecycleActions({
           onClick={() => void reprice()}
         >
           {isRepricing ? <BusyIcon /> : <RecalculateIcon />}
+        </RowActionButton>
+      ) : null}
+
+      {canEdit(trip) ? (
+        <RowActionButton
+          tone="primary"
+          tooltip={t("ritten.copyTrip.open")}
+          accessibleName={nameFor(t("ritten.copyTrip.open"))}
+          isDisabled={isBusy}
+          onClick={() => actions.openCopy(trip)}
+        >
+          <CopyTripIcon />
         </RowActionButton>
       ) : null}
 

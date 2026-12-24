@@ -320,6 +320,30 @@ only: paying stays with the single-Trip endpoint and the invoice check's
 confirmed payment, whose automatic rules this does not touch. Protected by the
 global access-token guard, like every endpoint (the system has no roles).
 
+# Copy to another day
+
+`POST /api/v1/trips/:id/copies` — `{ "planningDate": "YYYY-MM-DD" }` → 201, the
+new Trip
+
+Creates a new OPEN Trip for the same transport order on the chosen day; the
+source is only read. Copied: booking, container, container type, direction,
+terminal, destination, the planned times, the parser metadata and the reference
+to the same stored PDF. Nothing is re-imported and no mail or WhatsApp message
+is sent. Both the planning date and the original planning date become the chosen
+day, so the copy has an identity of its own.
+
+Not copied: vehicle and driver, status, payment, Custom Properties, prices,
+corrections and route choice, EK, cost confirmations, waiting time, distance,
+TAR number, notes, LOSRIT mark, group and history. The automatic Flat follows
+the container type, as for every new Trip, and the copy is priced when it
+closes, like every new Trip.
+
+Refused, with a Dutch message and nothing written: 400 for the date the Trip is
+already planned on; 404 for an unknown Trip; 409 for a DELETED Trip, and when a
+Trip that is not DELETED already holds this booking + container with that day as
+its planning date or original planning date. Of two simultaneous requests the
+identity index lets one through. Protected by the global access-token guard.
+
 # Booking number correction
 
 `PATCH /api/v1/trips/:id` accepts `bookingNumber` (trimmed, 1–100 characters,

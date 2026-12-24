@@ -21,7 +21,9 @@ import {
   combinationLabel,
   type CombinationPalette,
 } from "@/lib/ritten/combination";
+import { tripRowId } from "@/lib/ritten/trip-row";
 import { toVehicleGroups } from "@/lib/ritten/vehicle-groups";
+import type { TripHighlightRuns } from "@/hooks/use-trip-highlights";
 import { toCostConfirmationLabel } from "@/lib/trips/cost-confirmation";
 import { SeveralCostConfirmationsMarker } from "./several-cost-confirmations-marker";
 import {
@@ -155,6 +157,8 @@ export interface RittenTableProps {
   busyTripId: string | null;
   /** The Trips ticked on the current page. */
   selectedTripIds: ReadonlySet<string>;
+  /** The Trips changed a moment ago, whose rows are marked for a few seconds. */
+  highlightRuns: TripHighlightRuns;
   onToggleSelection: (tripId: string) => void;
   /**
    * Ticks or unticks every row of THIS table at once — the header checkbox.
@@ -335,6 +339,7 @@ function RittenRow({
   vehicles,
   busyTripId,
   selectedTripIds,
+  highlightRuns,
   onToggleSelection,
   showPricing,
   whatsAppStatus,
@@ -352,8 +357,10 @@ function RittenRow({
 
   return (
     <tr
+      id={tripRowId(trip.id)}
       className={[
         "border-b border-border align-top last:border-0",
+        changedRowClass(highlightRuns.get(trip.id)),
         /*
          * A finished transport is marked, and marked in the row.
          *
@@ -745,6 +752,15 @@ function RittenRow({
       ) : null}
     </tr>
   );
+}
+
+/** Alternates per run, which is what restarts the fade — see `globals.css`. */
+function changedRowClass(run: number | undefined): string {
+  if (run === undefined) {
+    return "";
+  }
+
+  return run % 2 === 0 ? "trip-changed-even" : "trip-changed-odd";
 }
 
 /**

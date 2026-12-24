@@ -1077,4 +1077,34 @@ describe("TripController (integration)", () => {
       expect(response.body.data).not.toHaveProperty("parserMetadata");
     });
   });
+
+  describe("POST /trips/:id/copies", () => {
+    const copyUrl = `${BASE}/${TRIP_ID}/copies`;
+
+    it("creates the copy and answers 201", async () => {
+      repository.findById.mockResolvedValue(buildTrip());
+
+      const response = await request(app.getHttpServer())
+        .post(copyUrl)
+        .send({ planningDate: "2026-08-24" })
+        .expect(201);
+
+      expect(response.body.data).toMatchObject({ status: "OPEN" });
+      expect(repository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ planningDate: new Date("2026-08-24T00:00:00.000Z") }),
+      );
+    });
+
+    it.each([
+      ["no date", {}],
+      ["an impossible date", { planningDate: "2026-02-31" }],
+      ["a field the copy decides itself", { planningDate: "2026-08-24", status: "CLOSED" }],
+    ])("refuses %s", async (_name, body) => {
+      repository.findById.mockResolvedValue(buildTrip());
+
+      await request(app.getHttpServer()).post(copyUrl).send(body).expect(400);
+
+      expect(repository.create).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -63,6 +63,8 @@ export interface RittenActions {
    * the row for the hover panel, so opening this costs no request.
    */
   openNotes: (trip: Trip) => void;
+  /** Opens "Kopieer naar andere dag". Nothing is created before its confirmation. */
+  openCopy: (trip: Trip) => void;
   /**
    * Opens "Route kiezen" for a Trip whose automatic match is unusable. The
    * dialog stores the choice through the backend, which prices on it.

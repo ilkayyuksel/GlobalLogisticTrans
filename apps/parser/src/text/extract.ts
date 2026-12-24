@@ -128,46 +128,28 @@ function collapseWhitespace(value: string): string {
   return value.replace(/\s+/g, " ").trim();
 }
 
-/**
- * pdfjs-dist v4 ships as ES modules only, so it must be loaded with a real
- * dynamic import. The legacy build is the one that runs under Node without a
- * browser worker.
- *
- * The import goes through `new Function` for one specific reason: this package
- * compiles to CommonJS, and both TypeScript and ts-jest rewrite a literal
- * `import(...)` into `require(...)`. `require` cannot load an ES module, and
- * pdfjs fails at its first `import.meta` — which is exactly what happened
- * before this indirection existed. A function body is opaque to both
- * compilers, so the import survives to runtime as an import.
- *
- * Revisit this if the package ever becomes ESM itself; until then it is the
- * smallest thing that makes one library work in both `tsc` output and Jest.
- */
-const importEsm = new Function(
-  "specifier",
-  "return import(specifier);",
-) as (specifier: string) => Promise<unknown>;
-
 /** The build that runs under Node, without a browser worker. */
 const PDFJS_SPECIFIER = "pdfjs-dist/legacy/build/pdf.mjs";
 
 /**
  * pdfjs, resolved from THIS package rather than from whoever called it.
  *
- * The `new Function` above is opaque to the compilers, which is what makes the
- * import survive — but it is opaque to Node's resolver too: the import is
- * resolved against the caller's context, not against this module. So a bare
- * specifier only worked while the package manager happened to hoist
- * `pdfjs-dist` somewhere the caller could also see it. When that hoisting
- * changed, every PDF in the backend suddenly read as unreadable, with nothing
- * in this package having changed.
+ * pdfjs-dist v4 ships as ES modules only, so it needs a real dynamic import;
+ * `module: node16` in this package's tsconfig is what keeps TypeScript from
+ * turning the one below into a `require`.
  *
- * `require.resolve` runs in this file's own CommonJS context and therefore
- * finds the copy declared in THIS package's dependencies. Converting it to a
- * file URL is what lets an absolute Windows path be imported at all.
+ * ── NOT THROUGH `new Function` ──────────────────────────────────────────────
+ * The import used to be hidden from the compilers in a `new Function`. V8 keeps
+ * the compiled result of such a function and hands it out again with the link
+ * to the script that FIRST created it. Under Jest that script belongs to a test
+ * file that may be finished, so every later file in the same worker was refused
+ * its import and read each PDF as unreadable. A literal import belongs to this
+ * module and has no such history.
  *
- * The bare specifier remains as a fallback for a bundler that rewrites
- * `require.resolve` away.
+ * `require.resolve` finds the copy declared in this package's dependencies,
+ * whatever the package manager hoists. Converting it to a file URL is what lets
+ * an absolute Windows path be imported at all. The bare specifier remains as a
+ * fallback for a bundler that rewrites `require.resolve` away.
  */
 async function loadPdfjs(): Promise<PdfjsModule> {
   let specifier = PDFJS_SPECIFIER;
@@ -178,7 +160,7 @@ async function loadPdfjs(): Promise<PdfjsModule> {
     // Falls through to the bare specifier below.
   }
 
-  return (await importEsm(specifier)) as PdfjsModule;
+  return (await import(specifier)) as PdfjsModule;
 }
 
 interface PdfjsModule {

@@ -2,10 +2,11 @@ import { Injectable } from "@nestjs/common";
 import { Prisma, Trip, TripStatus } from "@prisma/client";
 
 import { changedFieldNames } from "../common/changed-fields";
-import { toUtcDate } from "../common/dates";
+import { toIsoDate, toUtcDate } from "../common/dates";
 import { DomainEventBus } from "../common/events/domain-event-bus";
 import { buildPaginationMeta } from "../common/dto/pagination-meta.dto";
 import { toUtcTime } from "../common/time-of-day";
+import { violatesUniqueConstraint } from "../common/unique-violation";
 import { DriverService } from "../drivers/driver.service";
 import { AppLoggerService } from "../logger/app-logger.service";
 import {
@@ -16,6 +17,7 @@ import { VehicleService } from "../vehicles/vehicle.service";
 import { AutomaticFlatPropertyService } from "./automatic-flat.service";
 import { ChangeTripPaymentDto } from "./dto/change-trip-payment.dto";
 import { ChangeTripStatusDto } from "./dto/change-trip-status.dto";
+import { CopyTripDto } from "./dto/copy-trip.dto";
 import { CreateTripDto } from "./dto/create-trip.dto";
 import { ListTripsQueryDto } from "./dto/list-trips-query.dto";
 import {
@@ -38,9 +40,12 @@ import { repriceAfterPartnerStatusChange } from "./partner-status-change";
 import { repriceAfterTarChargeReleased } from "./tar-charge-release";
 import {
   AssignmentSubject,
+  CopyToSameDateException,
+  DeletedTripCannotBeCopiedException,
   DeletedTripCannotBeLooseException,
   IncompleteWaitingWindowException,
   DuplicateBookingNumberException,
+  DuplicateTripOnCopyException,
   DuplicateTripOnEditException,
   GroupedTripCannotBeLooseException,
   InactiveAssignmentException,
@@ -62,7 +67,13 @@ import {
 } from "./trip-status.rules";
 import { TripPlanningDataService } from "./trip-planning-data.service";
 import { TripDriverPinningService } from "./trip-driver-pinning.service";
-import { TripIdentity, TripRepository } from "./trip.repository";
+import { TRIP_IDENTITY_CONSTRAINT, toCopiedTripData } from "./trip-copy";
+import {
+  CreateTripData,
+  TripIdentity,
+  TripRepository,
+  TripWriteRepositories,
+} from "./trip.repository";
 
 /**
  * A group is a relationship, and one Trip is not a relationship.
@@ -313,9 +324,9 @@ export class TripService {
       null;
 
     const created = await this.repository.runTripWriteTransaction(
-      async ({ trips: repository, customProperties }) => {
+      async (repositories) => {
         if (bookingNumber !== null) {
-          await this.assertIdentityFree(repository, {
+          await this.assertIdentityFree(repositories.trips, {
             bookingNumber,
             // Canonical before it is stored: an operator types `EUCU 145129/5`
             // off a document and the Trip holds `EUCU1451295`, which is what
@@ -327,7 +338,7 @@ export class TripService {
           });
         }
 
-        const trip = await repository.create({
+        return this.writeNewTrip(repositories, {
           pdfDocumentId,
           bookingNumber,
           containerNumber: dto.containerNumber ?? null,
@@ -356,20 +367,6 @@ export class TripService {
           // nothing infers it from a missing PDF or an empty booking number.
           isLooseTrip: dto.isLooseTrip ?? false,
         });
-
-        /*
-         * The container type decides this, not the person filling the form —
-         * a Trip entered by hand as 20FL owes the same charge as one that
-         * arrived on a document. Inside the transaction, so the Trip cannot
-         * exist without the property its type requires.
-         */
-        await this.automaticFlat.applyToNewTrip(
-          customProperties,
-          trip.id,
-          trip.containerType,
-        );
-
-        return trip;
       },
     );
 
@@ -380,6 +377,133 @@ export class TripService {
     });
 
     return this.toResponse(created);
+  }
+
+  /**
+   * Copies a Trip to another day — "Kopieer naar andere dag".
+   *
+   * The new Trip is the same transport order, planned again: see
+   * `toCopiedTripData` for what travels and what does not. The source is only
+   * read. It is written exactly as every other new Trip is, so it starts OPEN,
+   * gets the Flat its container type requires, and is priced by the ordinary
+   * rule — when it closes, on its own planning date.
+   *
+   * ── NEVER TWO OF THE SAME ─────────────────────────────────────────────────
+   * The checks an edit answers to (`assertNotDuplicateAfterEdit`), inside the
+   * writing transaction. Two copies requested at the same moment both pass
+   * them; `trip_identity_key` then refuses the second, which is reported as the
+   * same refusal. That index also covers a Trip with no booking number.
+   */
+  async copy(id: string, dto: CopyTripDto): Promise<TripResponseDto> {
+    const source = await this.requireTrip(id);
+    const planningDate = toUtcDate(dto.planningDate);
+
+    if (source.status === TripStatus.DELETED) {
+      throw new DeletedTripCannotBeCopiedException();
+    }
+
+    if (source.planningDate?.getTime() === planningDate.getTime()) {
+      throw new CopyToSameDateException();
+    }
+
+    const copy = await this.writeCopy(source, planningDate);
+
+    this.logger.log("Trip copied to another date", {
+      tripId: copy.id,
+      sourceTripId: source.id,
+      pdfDocumentId: copy.pdfDocumentId,
+    });
+
+    return this.toResponse(copy);
+  }
+
+  private async writeCopy(source: Trip, planningDate: Date): Promise<Trip> {
+    try {
+      return await this.repository.runTripWriteTransaction(async (repositories) => {
+        await this.assertCopyIsNotDuplicate(repositories.trips, source, planningDate);
+
+        return this.writeNewTrip(repositories, toCopiedTripData(source, planningDate));
+      });
+    } catch (error: unknown) {
+      if (violatesUniqueConstraint(error, TRIP_IDENTITY_CONSTRAINT)) {
+        this.logger.warn("Rejected a simultaneous duplicate copy", { sourceTripId: source.id });
+
+        throw new DuplicateTripOnCopyException(
+          source.bookingNumber,
+          source.containerNumber,
+          toIsoDate(planningDate),
+        );
+      }
+
+      throw error;
+    }
+  }
+
+  /**
+   * No other Trip may hold this booking and container on the chosen day, nor
+   * have been ordered for it — the source included, when it was moved away from
+   * that day.
+   */
+  private async assertCopyIsNotDuplicate(
+    repository: TripRepository,
+    source: Trip,
+    planningDate: Date,
+  ): Promise<void> {
+    const { bookingNumber, containerNumber } = source;
+
+    if (bookingNumber === null) {
+      return;
+    }
+
+    const holder =
+      (await repository.findByBookingOnPlanningDate({
+        bookingNumber,
+        containerNumber,
+        planningDate,
+        statuses: BOOKING_NUMBER_HOLDING_STATUSES,
+        excludeTripId: source.id,
+      })) ??
+      (await repository.findByIdentity({
+        identity: { bookingNumber, containerNumber, originalPlanningDate: planningDate },
+        statuses: BOOKING_NUMBER_HOLDING_STATUSES,
+      }));
+
+    if (!holder) {
+      return;
+    }
+
+    this.logger.warn("Rejected a copy that would duplicate a Trip", {
+      sourceTripId: source.id,
+      conflictingTripId: holder.id,
+    });
+
+    const isOnThatDay = holder.planningDate?.getTime() === planningDate.getTime();
+
+    throw new DuplicateTripOnCopyException(
+      bookingNumber,
+      containerNumber,
+      toIsoDate(planningDate),
+      isOnThatDay || holder.planningDate === null ? null : toIsoDate(holder.planningDate),
+    );
+  }
+
+  /**
+   * Writes one new Trip, with the Custom Property its container type obliges.
+   *
+   * The one place a Trip row is created — by hand, from a document or as a
+   * copy. The container type decides the Flat, not where the Trip came from,
+   * and both land in the caller's transaction: a Trip cannot exist without the
+   * property its type requires.
+   */
+  private async writeNewTrip(
+    { trips, customProperties }: TripWriteRepositories,
+    data: CreateTripData,
+  ): Promise<Trip> {
+    const trip = await trips.create(data);
+
+    await this.automaticFlat.applyToNewTrip(customProperties, trip.id, trip.containerType);
+
+    return trip;
   }
 
   /**
@@ -900,7 +1024,8 @@ export class TripService {
    */
   async importTrips(command: ImportTripsCommand): Promise<TripResponseDto[]> {
     const created = await this.repository.runTripWriteTransaction(
-      async ({ trips, pdfDocuments, customProperties }) => {
+      async (repositories) => {
+        const { trips, pdfDocuments } = repositories;
         /*
          * A document already stored is used as it is. Only a brand-new one is
          * written here, inside the transaction, so that a failed import leaves
@@ -926,7 +1051,7 @@ export class TripService {
             originalPlanningDate: toUtcDate(trip.planningDate),
           });
 
-          const stored = await trips.create({
+          const stored = await this.writeNewTrip(repositories, {
             pdfDocumentId,
             tripGroupId: tripGroup ? tripGroup.id : null,
             bookingNumber: trip.bookingNumber,
@@ -942,14 +1067,6 @@ export class TripService {
             direction: trip.direction,
             parserMetadata: trip.parserMetadata,
           });
-
-          // Same rule, same transaction. The document only states the container
-          // type; what that type obliges is this domain's decision.
-          await this.automaticFlat.applyToNewTrip(
-            customProperties,
-            stored.id,
-            stored.containerType,
-          );
 
           written.push(stored);
         }

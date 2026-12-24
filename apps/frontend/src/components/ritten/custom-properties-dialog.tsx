@@ -75,8 +75,7 @@ export function CustomPropertiesDialog({
    * What travels up is what the BACKEND answered — the recalculated pricing
    * from the write, and the assignments re-read in the backend's display order
    * — never what this component believes it just did. The page patches that one
-   * row; nothing refetches the list, so the operator keeps their filter, page,
-   * period, selection and scroll position.
+   * row while this dialog is open, and refetches the list when it closes.
    */
   onChanged: (update: {
     /**
